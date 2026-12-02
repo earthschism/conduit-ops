@@ -1,5 +1,6 @@
 <!--
   CONDUIT-OPS BUILD LOG (newest on top — update this whenever the file changes)
+  2026-12-02 — (1) SUPPLIES: Review List now shows what the shopping trip will cost — each line (quantity × the price you pay per order unit), a subtotal on every category or vendor header, and an overall estimate (owner/manager only; items with no price are listed as "unpriced", a blank quantity counts as 1). The Build List count also shows the running estimate and the printed list gets vendor subtotals. (2) SUPPLIES: Unit is now editable right in the Manage Catalog table and in the Set cost popup (case → each, etc.); it also updates the same item on the open list. (3) SUPPLIES: Add Catalog Items has optional Price / holds how many / counted in, so a new item can be priced as it's created. (4) PRINT & EXPORT on phones: jump bar to each sheet, compact roasting cards (batches + green to pull up top), bagging grid becomes per-coffee cards instead of a clipped table, and fulfillment lines are compact. No SQL needed.
   2026-11-22 — SUPPLIES: new "⬆ Upload Costs" button in Manage Catalog — edit the Export All spreadsheet's Price / Pack Qty / Pack Unit columns and upload it back. Matches items by Name, shows a preview (new, changed, unchanged, unmatched, bad rows) before saving, skips rows left blank, and touches nothing but costs.
   2026-11-21 — NEW COSTS TAB (owner/manager): Ingredients (supplies, green and roasted coffees with their costs), Prepared Items (recipes with a batch yield → cost per unit, usable inside other recipes), Menu Items (recipes of ingredients, prepared items and labor with menu price → margin and food cost %), and Labor (adjustable named hourly rates, charged by the minute). Fluids fl oz, solids g, countables each; coffee priced per lb converts to g. Recipes can't contain themselves. REQUIRES SQL: labor_rates, cost_items, cost_item_lines tables.
   2026-11-20 — SUPPLIES: Manage Catalog now has a Unit cost column (owner/manager only). Click "＋ Set cost" on an item: price you pay for one order unit (case, gal, bag…), how many it holds, and what they're counted in (oz, each, lb…) → shows cost per oz/each/etc. Stored in a new owner/manager-only supply_costs table so staff can't see it. Export All now includes Price, Pack Qty, Pack Unit, Unit Cost, and its Code column (was blank — read the wrong field) is fixed. REQUIRES SQL: supply_costs table.
@@ -53,7 +54,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-11-19T22:01:52.597Z">
+<meta name="app-version" content="2026-12-02T19:48:14.385Z">
 <title>Conduit Coffee - Orders</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -334,6 +335,56 @@ label{font-size:11px;color:var(--ink3);font-weight:600;display:block;margin-bott
   #bag-grid-table td,#bag-grid-table th{padding:6px 6px !important;}
 }
 
+/* ── PRINT & EXPORT on phones: compact, readable sheets (screen only) ── */
+.bag-cards{display:none;}
+.sheet-jump{display:none;}
+@media screen and (max-width:640px){
+  .sheet-jump{display:flex;gap:6px;overflow-x:auto;padding:2px 0 12px;margin:-4px 0 4px;-webkit-overflow-scrolling:touch;}
+  .sheet-jump button{flex:0 0 auto;border:1px solid var(--rule2);background:white;color:var(--ink);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;font-family:inherit;}
+  .sheet-jump button:active{background:var(--paper2);}
+  .sheet-actions{scroll-margin-top:10px;}
+
+  /* roasting: name, then the two numbers you act on, then the detail in two columns */
+  #roast-print-tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:0;padding:0 0 6px;overflow:hidden;}
+  #roast-print-tbody td{flex-direction:column;align-items:flex-start !important;justify-content:flex-start !important;text-align:left !important;gap:2px;padding:6px 12px !important;font-size:15px;}
+  #roast-print-tbody td::before{font-size:9px;}
+  #roast-print-tbody td:nth-child(2){grid-column:1/-1;order:0;flex-direction:row !important;align-items:center !important;font-size:17px;border-radius:0;margin-bottom:2px;}
+  #roast-print-tbody td:nth-child(7){order:1;font-size:26px !important;color:var(--blue);}
+  #roast-print-tbody td:nth-child(6){order:2;font-size:26px !important;}
+  #roast-print-tbody td:nth-child(3){order:3;}
+  #roast-print-tbody td:nth-child(5){order:4;}
+  #roast-print-tbody td:nth-child(4){order:5;}
+  #roast-print-tbody td:nth-child(9){order:6;}
+  #roast-print-tbody td:nth-child(10){order:7;}
+  #roast-print-tbody td:nth-child(8){order:8;grid-column:1/-1;}
+
+  /* bagging: the wide grid is replaced by one card per coffee */
+  #bag-grid-table{display:none;}
+  .bag-cards{display:block;}
+  .bc-card{border:1px solid var(--rule);border-radius:8px;background:white;margin-bottom:10px;overflow:hidden;}
+  .bc-name{background:var(--paper2);padding:9px 12px;font-size:16px;font-weight:700;}
+  .bc-line{display:flex;align-items:baseline;gap:10px;padding:7px 12px;border-top:1px solid var(--rule);}
+  .bc-line:first-of-type{border-top:none;}
+  .bc-size{font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--ink3);width:62px;flex-shrink:0;}
+  .bc-grind{flex:1;font-size:13px;color:var(--ink3);}
+  .bc-qty{font-family:'DM Mono',monospace;font-size:24px;font-weight:700;}
+  .bc-total{border:2px solid var(--ink);}
+  .bc-total .bc-name{background:var(--ink);color:white;}
+  .bc-chips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;}
+  .bc-chip{background:var(--paper2);border-radius:999px;padding:5px 12px;font-size:13px;}
+  .bc-chip b{font-family:'DM Mono',monospace;font-size:16px;margin-left:4px;}
+
+  /* fulfillment: one tight row per line */
+  #fulfillment-tbody table.stack-m tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 12px 8px;}
+  #fulfillment-tbody table.stack-m td{width:auto;padding:0 !important;font-size:14px;}
+  #fulfillment-tbody table.stack-m td::before{display:none;}
+  #fulfillment-tbody table.stack-m td[data-first]{width:calc(100% + 24px);flex-basis:calc(100% + 24px);margin:0 -12px 2px;padding:7px 12px !important;}
+  #fulfillment-tbody table.stack-m td:nth-child(5){margin-left:auto;font-size:22px;}
+  #fulfillment-tbody table.stack-m td:nth-child(5)::before{display:inline;content:"×";font-size:16px;color:var(--ink3);margin-right:2px;}
+  #fulfillment-tbody table.stack-m td:nth-child(6){flex-basis:100%;font-style:italic;}
+  #fulfillment-tbody table.stack-m td:nth-child(7){padding-left:4px !important;}
+}
+
 /* ── PRINT ── */
 @media print{
   .header,.tabs,.sheet-actions,.cycle-bar,.btn,#btn-add-order,#csv-card,#add-order-card{display:none!important;}
@@ -570,6 +621,13 @@ label{font-size:11px;color:var(--ink3);font-weight:600;display:block;margin-bott
       <button class="btn btn-primary btn-sm" onclick="showPrintPicker()">🖨 Print…</button>
     </div>
   </div>
+  <div class="sheet-jump">
+    <button onclick="jumpToSheet('roast-sheet')">① Roast</button>
+    <button onclick="jumpToSheet('green-sheet')">② Green</button>
+    <button onclick="jumpToSheet('bag-sheet')">③ Bagging</button>
+    <button onclick="jumpToSheet('fulfillment-sheet')">④ Fulfillment</button>
+    <button onclick="jumpToSheet('shipping-sheet')">⑤ Shipping</button>
+  </div>
 
   <!-- ROASTING SHEET -->
   <div class="sheet-actions">
@@ -632,6 +690,7 @@ label{font-size:11px;color:var(--ink3);font-weight:600;display:block;margin-bott
         <thead id="bag-grid-head"></thead>
         <tbody id="bag-grid-tbody"></tbody>
       </table>
+      <div class="bag-cards" id="bag-cards"></div>
     </div>
     <div class="print-section" style="margin-top:28px;">
       <div class="print-section-title" style="color:#2121d4;">Grinding Tasks — By Account</div>
@@ -831,6 +890,7 @@ label{font-size:11px;color:var(--ink3);font-weight:600;display:block;margin-bott
   <div id="supplies-view-review" style="display:none;">
     <div class="card" style="padding:14px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
       <div id="review-count-badge" style="font-size:13px;font-weight:700;color:var(--blue);">0 items</div>
+      <div id="review-total-badge" style="font-size:13px;color:var(--ink2);"></div>
       <div style="display:flex;gap:6px;">
         <button class="btn btn-ghost btn-sm supplies-view-btn active" id="btn-review-group-category" onclick="setReviewGroupMode('category')">By Category</button>
         <button class="btn btn-ghost btn-sm supplies-view-btn" id="btn-review-group-vendor" onclick="setReviewGroupMode('vendor')">By Vendor</button>
@@ -868,6 +928,7 @@ label{font-size:11px;color:var(--ink3);font-weight:600;display:block;margin-bott
           </select>
           <datalist id="category-datalist"></datalist>
           <datalist id="vendor-datalist"></datalist>
+          <datalist id="unit-datalist"></datalist>
         </div>
       </div>
       <div class="tbl-wrap">
@@ -1092,7 +1153,7 @@ function getNextMondayDate() {
 }
 
 // ── STATE ──
-console.log('Conduit Ops build: 2026-11-22 — upload supply costs');
+console.log('Conduit Ops build: 2026-12-02 — shopping total, editable units, phone print sheets');
 let currentUser=null, currentProfile=null;
 let portalAvailableCoffees=[]; // set by loadPortalCoffees — the exact, correctly-whitelisted set for this account
 let currentCycleId=null, cycles=[];
@@ -2345,6 +2406,36 @@ function loadOnHandFromCycle(cycle) {
 }
 
 // ── PRINT SHEETS ──
+function jumpToSheet(id) {
+  var el = document.getElementById(id); if (!el) return;
+  var target = el.previousElementSibling || el;
+  target.scrollIntoView({behavior:'smooth', block:'start'});
+}
+// Phone version of the bagging grid: one card per coffee, built from the grid itself so the numbers always match
+function buildBagCards() {
+  var box = document.getElementById('bag-cards'); if (!box) return;
+  var heads = Array.from(document.querySelectorAll('#bag-grid-head th')).map(function(th){ return th.textContent.trim(); });
+  var rows = Array.from(document.querySelectorAll('#bag-grid-tbody tr'));
+  if (!rows.length) { box.innerHTML = ''; return; }
+  var html = '';
+  rows.slice(0, -1).forEach(function(tr) {
+    var cells = Array.from(tr.children), lines = '';
+    for (var i = 1; i < cells.length; i++) {
+      var big = cells[i].querySelector('[style*="font-size:22px"]'); if (!big) continue;
+      var grinds = Array.from(cells[i].querySelectorAll('[style*="font-size:12px"]')).map(function(d){ return d.textContent.trim(); }).join(' · ');
+      lines += '<div class="bc-line"><span class="bc-size">'+escHtml(heads[i]||'')+'</span><span class="bc-grind">'+escHtml(grinds)+'</span><span class="bc-qty">'+escHtml(big.textContent.trim())+'</span></div>';
+    }
+    html += '<div class="bc-card"><div class="bc-name">'+escHtml(cells[0].textContent.trim())+'</div>'+(lines || '<div class="bc-line"><span class="bc-grind">—</span></div>')+'</div>';
+  });
+  var tot = Array.from(rows[rows.length-1].children), chips = '';
+  for (var j = 1; j < tot.length; j++) {
+    var v = tot[j].textContent.trim();
+    if (v && v !== '—') chips += '<span class="bc-chip">'+escHtml(heads[j]||'')+'<b>×'+escHtml(v)+'</b></span>';
+  }
+  if (chips) html += '<div class="bc-card bc-total"><div class="bc-name">Total bags</div><div class="bc-chips">'+chips+'</div></div>';
+  box.innerHTML = html;
+}
+
 // Label every cell of the stacked (mobile card) tables from its column header so each value shows its name on phones
 function applyStackLabels() {
   document.querySelectorAll('table.stack-m').forEach(function(tbl) {
@@ -2501,6 +2592,7 @@ function buildPrintSheets(rows, originTotals) {
   });
   bodyHtml += '</tr>';
   document.getElementById('bag-grid-tbody').innerHTML = bodyHtml;
+  buildBagCards();
 
   // Grinding tasks — by account
   var GRIND_LABEL = {drip:'Drip',coarse:'Coarse',fine:'Fine'};
@@ -3545,6 +3637,14 @@ function refreshCategoryFilterOptions() {
   });
 }
 
+function refreshUnitDatalist() {
+  var dl = document.getElementById('unit-datalist'); if (!dl) return;
+  var seen = {};
+  supplyItems.forEach(function(i){ var u = (i.unit||'').trim(); if (u) seen[u] = true; });
+  ['case','each','bag','box','lb','gal','pack','bottle','jug','roll'].forEach(function(u){ seen[u] = true; });
+  dl.innerHTML = Object.keys(seen).sort().map(function(u){ return '<option value="'+escHtml(u)+'">'; }).join('');
+}
+
 async function loadSupplies() {
   var isSuppliesManager = currentProfile && ['owner','manager'].includes(currentProfile.role);
   var isOwner = currentProfile && currentProfile.role === 'owner';
@@ -3565,6 +3665,7 @@ async function loadSupplies() {
   try { weeklyList = await dbFetch('supply_list_items?select=*&list_status=eq.open&order=created_at'); } catch(e) { weeklyList = []; console.log('loadSupplies list error:', e); }
   refreshCategoryDatalist();
   refreshVendorDatalist();
+  refreshUnitDatalist();
   refreshCategoryFilterOptions();
   renderSupplyCatalog();
   renderChecklist();
@@ -3595,7 +3696,11 @@ function renderChecklist() {
   var listByItem = {}; // item_id -> list row
   weeklyList.forEach(function(w) { if (w.item_id) listByItem[w.item_id] = w; });
   var countBadge = document.getElementById('checklist-count-badge');
-  if (countBadge) countBadge.textContent = weeklyList.length + (weeklyList.length===1 ? ' item on list' : ' items on list');
+  if (countBadge) {
+    countBadge.textContent = weeklyList.length + (weeklyList.length===1 ? ' item on list' : ' items on list');
+    var bsm = listCostSummary(weeklyList);
+    if (isCostUser() && bsm.priced) countBadge.textContent += ' · ≈ ' + fmtMoney(bsm.total);
+  }
 
   var items = supplyItems.filter(function(it) {
     if (search && it.name.toLowerCase().indexOf(search) === -1) return false;
@@ -3747,6 +3852,31 @@ async function removeAdHocListItem(id) {
   catch(e) { toast('Error removing item','error'); }
 }
 
+// ── SHOPPING-TRIP COST (owner/manager only; price is what you pay per order unit) ──
+function isCostUser() { return !!(currentProfile && ['owner','manager'].includes(currentProfile.role)); }
+function fmtMoney(n) { return '$' + n.toFixed(2); }
+// quantity × price per order unit. Blank quantity = 1 (it's on the list, so you're buying one). Unreadable quantity or no price = unknown.
+function listLineCost(w) {
+  if (!w.item_id) return null;
+  var c = supplyCosts[w.item_id]; if (!c) return null;
+  var price = parseFloat(c.price); if (!(price >= 0)) return null;
+  var q = (w.qty==null ? '' : String(w.qty)).trim();
+  var n = q === '' ? 1 : parseFloat(q);
+  if (!(n >= 0)) return null;
+  return price * n;
+}
+function listCostSummary(items) {
+  var total = 0, priced = 0, unpriced = 0;
+  items.forEach(function(w){ var c = listLineCost(w); if (c == null) unpriced++; else { total += c; priced++; } });
+  return {total: total, priced: priced, unpriced: unpriced};
+}
+function costTag(items, style) {
+  if (!isCostUser()) return '';
+  var sm = listCostSummary(items); if (!sm.priced) return '';
+  return '<span style="font-family:\'DM Mono\',monospace;font-weight:700;'+(style||'')+'">'+fmtMoney(sm.total)+
+    (sm.unpriced ? '<span style="font-weight:400;opacity:0.65;font-size:11px;"> +'+sm.unpriced+' unpriced</span>' : '')+'</span>';
+}
+
 // ── REVIEW LIST (see everything, copy/print, finalize) ──
 function itemLine(w) {
   var name = w.custom_name || (supplyItems.find(function(i){return i.id===w.item_id;}) || {}).name || '(unknown item)';
@@ -3780,6 +3910,7 @@ function reviewItemRowHtml(w) {
   return '<div class="checklist-row'+(w.fulfilled?' checked':'')+'">' +
     '<span class="cl-name">'+escHtml(name)+'</span>' +
     '<span style="font-size:13px;color:var(--ink3);min-width:60px;text-align:right;">'+(qty ? escHtml(qty)+(w.unit?' '+escHtml(w.unit):'') : '—')+'</span>' +
+    (isCostUser() ? '<span style="font-family:\'DM Mono\',monospace;font-size:12px;color:var(--ink3);min-width:56px;text-align:right;">'+(listLineCost(w)!=null ? fmtMoney(listLineCost(w)) : '—')+'</span>' : '') +
     '<label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink3);white-space:nowrap;">' +
       '<input type="checkbox" '+(w.fulfilled?'checked':'')+' onchange="toggleReviewDone(\''+w.id+'\',this.checked)" style="width:18px;height:18px;accent-color:var(--green2);">Done' +
     '</label>' +
@@ -3798,6 +3929,13 @@ async function toggleReviewDone(id, checked) {
 function renderReviewList() {
   var countBadge = document.getElementById('review-count-badge');
   if (countBadge) countBadge.textContent = weeklyList.length + (weeklyList.length===1 ? ' item' : ' items');
+  var totBadge = document.getElementById('review-total-badge');
+  if (totBadge) {
+    var sm = listCostSummary(weeklyList);
+    totBadge.innerHTML = (isCostUser() && sm.priced)
+      ? 'Estimated trip: <strong style="font-family:\'DM Mono\',monospace;">'+fmtMoney(sm.total)+'</strong>'+(sm.unpriced ? ' <span style="color:var(--ink3);">· '+sm.unpriced+' not priced</span>' : '')
+      : '';
+  }
 
   var container = document.getElementById('review-groups');
   if (!weeklyList.length) { container.innerHTML = '<div class="checklist-empty">Nothing on the list yet — check items off in Build List.</div>'; return; }
@@ -3816,8 +3954,9 @@ function renderReviewList() {
     vendors.forEach(function(ven) {
       html += '<div class="checklist-category" style="display:flex;align-items:center;justify-content:space-between;">' +
         '<span>'+escHtml(ven)+'</span>' +
+        '<span style="display:flex;align-items:center;gap:10px;font-size:14px;">'+costTag(byVendor[ven]) +
         (ven !== 'No vendor set' ? '<button class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:11px;" onclick="copyVendorList('+escHtml(JSON.stringify(ven))+')">Copy</button>' : '') +
-        '</div>';
+        '</span></div>';
       html += '<div class="checklist-card">';
       byVendor[ven].forEach(function(w) { html += reviewItemRowHtml(w); });
       html += '</div>';
@@ -3842,7 +3981,9 @@ function renderReviewList() {
 
     var seenVendorCopyBtn = {};
     catOrder.forEach(function(cat) {
-      html += '<div class="checklist-category">' + escHtml(cat) + '</div>';
+      var catItems = [];
+      Object.keys(byCategory[cat]).forEach(function(v){ catItems = catItems.concat(byCategory[cat][v]); });
+      html += '<div class="checklist-category" style="display:flex;align-items:center;justify-content:space-between;"><span>' + escHtml(cat) + '</span><span style="font-size:14px;">' + costTag(catItems) + '</span></div>';
       html += '<div class="checklist-card">';
       var vendors = Object.keys(byCategory[cat]).sort();
       vendors.forEach(function(ven) {
@@ -3925,8 +4066,9 @@ function printReviewList() {
         '<td style="padding:6px 10px;border-bottom:1px solid #e8ddd0;text-align:right;">'+(qty ? escHtml(qty)+(w.unit?' '+escHtml(w.unit):'') : '—')+'</td>'+
         '<td style="padding:6px 10px;border-bottom:1px solid #e8ddd0;text-align:center;width:24px;">☐</td></tr>';
     }).join('');
+    var vsm = listCostSummary(byVendor[ven]);
     return '<div style="margin-bottom:16px;page-break-inside:avoid;">'+
-      '<div style="font-family:\'Libre Baskerville\',serif;font-size:15px;font-weight:700;background:#1c1714;color:white;padding:6px 10px;">'+escHtml(ven)+'</div>'+
+      '<div style="font-family:\'Libre Baskerville\',serif;font-size:15px;font-weight:700;background:#1c1714;color:white;padding:6px 10px;display:flex;justify-content:space-between;"><span>'+escHtml(ven)+'</span>'+(isCostUser() && vsm.priced ? '<span>'+fmtMoney(vsm.total)+(vsm.unpriced?' + '+vsm.unpriced+' unpriced':'')+'</span>' : '')+'</div>'+
       '<table style="width:100%;border-collapse:collapse;">'+rows+'</table>'+
     '</div>';
   }).join('');
@@ -3938,6 +4080,7 @@ function printReviewList() {
     '@media print{body{padding:8px;}@page{margin:1cm;}}</style></head><body>'+
     '<div style="font-family:\'Libre Baskerville\',serif;font-size:18px;font-weight:700;margin-bottom:14px;">Shopping List — '+new Date().toLocaleDateString()+'</div>'+
     bodyHtml+
+    (function(){ var g = listCostSummary(weeklyList); return (isCostUser() && g.priced) ? '<div style="margin-top:10px;padding-top:8px;border-top:2px solid #1c1714;font-weight:700;text-align:right;">Estimated total: '+fmtMoney(g.total)+(g.unpriced?' <span style="font-weight:400;font-size:12px;">('+g.unpriced+' item'+(g.unpriced!==1?'s':'')+' not priced)</span>':'')+'</div>' : ''; })()+
     '<script>window.onload=function(){window.print();}<\/script>'+
     '</body></html>');
   win.document.close();
@@ -3979,7 +4122,9 @@ function renderSupplyCatalog() {
       '<td style="color:var(--ink3);font-size:12px;">'+escHtml(it.product_code||'-')+'</td>' +
       '<td>'+categoryCell+'</td>' +
       '<td style="color:var(--ink3);">'+vendorCell+'</td>' +
-      '<td style="color:var(--ink3);">'+escHtml(it.unit||'-')+'</td>' +
+      '<td style="color:var(--ink3);">'+(isSuppliesManager
+        ? '<input type="text" list="unit-datalist" value="'+escHtml(it.unit||'')+'" placeholder="—" style="width:80px;font-size:12px;" onchange="updateItemUnit(\''+it.id+'\',this.value)">'
+        : escHtml(it.unit||'-'))+'</td>' +
       (isSuppliesManager ? '<td class="num cost-col">'+supplyCostCell(it)+'</td>' : '') +
       '<td class="num">'+parCell+'</td>' +
       '<td class="num">'+onHandCell+'</td>' +
@@ -4002,6 +4147,22 @@ async function updateItemCategory(id, val) {
 async function updateItemVendor(id, val) {
   try { await dbFetch('supply_items?id=eq.'+id, {method:'PATCH', body:{vendor:val.trim()||null}, prefer:'return=minimal'}); await loadSupplies(); }
   catch(e) { toast('Error updating vendor','error'); }
+}
+
+// Change what an item is counted/ordered in (case → each…). Also fixes the same item on the open shopping list.
+async function setItemUnit(id, val) {
+  var it = supplyItems.find(function(x){ return x.id===id; });
+  await dbFetch('supply_items?id=eq.'+id, {method:'PATCH', body:{unit:val}, prefer:'return=minimal'});
+  await dbFetch('supply_list_items?item_id=eq.'+id+'&list_status=eq.open', {method:'PATCH', body:{unit:val}, prefer:'return=minimal'});
+  if (it) it.unit = val;
+}
+async function updateItemUnit(id, val) {
+  val = (val||'').trim() || null;
+  try {
+    await setItemUnit(id, val);
+    if (supplyCosts[id]) toast('Unit changed — check its price is still "per '+(val||'unit')+'"','info');
+    await loadSupplies();
+  } catch(e) { toast('Error updating unit','error'); }
 }
 
 async function updateItemName(id, val) {
@@ -4109,9 +4270,10 @@ function showAddSupplyItemsModal() {
   modal.id = 'supply-modal';
   modal.style.cssText = 'position:fixed;inset:0;background:rgba(28,23,20,0.5);z-index:300;display:flex;align-items:center;justify-content:center;padding:20px;';
   modal.innerHTML =
-    '<div style="background:white;border-radius:12px;padding:32px;max-width:640px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(28,23,20,0.3);">' +
+    '<div style="background:white;border-radius:12px;padding:32px;max-width:760px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(28,23,20,0.3);">' +
       '<div style="font-family:\'Libre Baskerville\',serif;font-size:20px;font-weight:700;color:var(--ink);margin-bottom:4px;">Add Catalog Items</div>' +
-      '<div class="section-sub" style="margin-bottom:18px;">Add one or a handful at once — same as adding an order with a few coffees. Duplicate names (already in the catalog) are skipped.</div>' +
+      '<div class="section-sub" style="margin-bottom:18px;">Add one or a handful at once — same as adding an order with a few coffees. Duplicate names (already in the catalog) are skipped. Price is optional — fill it in to cost the item right away.</div>' +
+      '<datalist id="sc-pu-list2"><option>g</option><option>fl oz</option><option>each</option><option>lb</option><option>kg</option><option>gal</option></datalist>' +
       '<div id="supply-rows-container"></div>' +
       '<button class="btn btn-ghost btn-sm" style="margin-top:6px;" onclick="addSupplyModalRow()">+ Add another item</button>' +
       '<div style="display:flex;gap:10px;margin-top:20px;">' +
@@ -4128,44 +4290,72 @@ function addSupplyModalRow() {
   var container = document.getElementById('supply-rows-container');
   var div = document.createElement('div');
   div.className = 'line-item-row'; div.id = 'sr-'+id;
-  div.style.gridTemplateColumns = '1.4fr 1fr 1fr 1fr 1fr 60px 32px';
+  if (window.innerWidth > 640) div.style.gridTemplateColumns = '1.4fr 1fr 1fr 1fr 1fr 60px 32px';
   div.innerHTML =
     '<div class="form-group">'+(id===0?'<label>Name</label>':'')+'<input type="text" id="sr-name-'+id+'" placeholder="e.g. Blueberry Syrup"></div>' +
     '<div class="form-group">'+(id===0?'<label>Code</label>':'')+'<input type="text" id="sr-code-'+id+'" placeholder="optional"></div>' +
     '<div class="form-group">'+(id===0?'<label>Category</label>':'')+'<input type="text" list="category-datalist" id="sr-category-'+id+'" placeholder="e.g. Baking"></div>' +
     '<div class="form-group">'+(id===0?'<label>Vendor</label>':'')+'<input type="text" id="sr-vendor-'+id+'" placeholder="DairyFresh"></div>' +
-    '<div class="form-group">'+(id===0?'<label>Unit</label>':'')+'<input type="text" id="sr-unit-'+id+'" placeholder="case, lb…"></div>' +
+    '<div class="form-group">'+(id===0?'<label>Unit</label>':'')+'<input type="text" list="unit-datalist" id="sr-unit-'+id+'" placeholder="case, lb…"></div>' +
     '<div class="form-group">'+(id===0?'<label>Sticky</label>':'')+'<input type="checkbox" id="sr-sticky-'+id+'" style="width:auto;accent-color:var(--blue);margin-top:9px;"></div>' +
-    '<button class="remove-btn" onclick="document.getElementById(\'sr-'+id+'\').remove()"'+(id===0?' style="visibility:hidden;"':'')+'>×</button>';
+    '<button class="remove-btn" onclick="document.getElementById(\'sr-'+id+'\').remove()"'+(id===0?' style="visibility:hidden;"':'')+'>×</button>' +
+    '<div style="grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;padding:8px 10px;background:var(--paper2);border-radius:8px;">' +
+      '<div class="form-group" style="margin:0;"><label>Price you pay ($)</label><input type="number" min="0" step="0.01" id="sr-price-'+id+'" placeholder="optional"></div>' +
+      '<div class="form-group" style="margin:0;"><label>…one holds how many</label><input type="number" min="0" step="0.01" id="sr-pqty-'+id+'" placeholder="e.g. 12"></div>' +
+      '<div class="form-group" style="margin:0;"><label>…counted in</label><input type="text" list="sc-pu-list2" id="sr-pu-'+id+'" placeholder="g, fl oz, each"></div>' +
+    '</div>';
   container.appendChild(div);
 }
 
 async function saveSupplyItemsModal() {
   var rows = document.querySelectorAll('[id^="sr-name-"]');
   var existingNames = supplyItems.map(function(i){return i.name.trim().toLowerCase();});
-  var toInsert = [], skipped = [];
+  var toInsert = [], toCost = [], skipped = [], badCost = null;
+  function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
   rows.forEach(function(input) {
     var id = input.id.replace('sr-name-','');
     var name = input.value.trim();
     if (!name) return;
     if (existingNames.indexOf(name.toLowerCase()) > -1) { skipped.push(name); return; }
     existingNames.push(name.toLowerCase()); // guard against dupes within this same batch
+    var priceStr = val('sr-price-'+id).trim(), qtyStr = val('sr-pqty-'+id).trim(), cost = null;
+    if (priceStr !== '' || qtyStr !== '') {
+      var pr = parseFloat(priceStr), pq = parseFloat(qtyStr);
+      if (isNaN(pr) || pr < 0 || !(pq > 0)) { if (!badCost) badCost = name; }
+      else cost = {price: pr, pack_qty: pq, pack_unit: val('sr-pu-'+id).trim() || 'each'};
+    }
     toInsert.push({
       name: name,
-      product_code: document.getElementById('sr-code-'+id).value.trim() || null,
-      category: document.getElementById('sr-category-'+id).value.trim() || 'Other',
-      vendor: document.getElementById('sr-vendor-'+id).value.trim() || null,
-      unit: document.getElementById('sr-unit-'+id).value.trim() || null,
+      product_code: val('sr-code-'+id).trim() || null,
+      category: val('sr-category-'+id).trim() || 'Other',
+      vendor: val('sr-vendor-'+id).trim() || null,
+      unit: val('sr-unit-'+id).trim() || null,
       sticky: document.getElementById('sr-sticky-'+id).checked,
       active: true
     });
+    toCost.push(cost);
   });
+  if (badCost) { toast('"'+badCost+'": enter both the price and how many one holds — or clear both','warn'); return; }
   if (!toInsert.length) { toast(skipped.length ? 'All entered names already exist in the catalog' : 'Add at least one item name','warn'); return; }
   try {
-    await dbFetch('supply_items', {method:'POST', body: toInsert.length===1 ? toInsert[0] : toInsert, prefer:'return=minimal'});
+    var wantCosts = toCost.some(function(c){ return c; });
+    var created = await dbFetch('supply_items', {method:'POST', body: toInsert, prefer: wantCosts ? 'return=representation' : 'return=minimal'});
+    var costNote = '';
+    if (wantCosts) {
+      var now = new Date().toISOString(), costRows = [];
+      toInsert.forEach(function(ins, i) {
+        if (!toCost[i]) return;
+        var row = (created||[]).find(function(c){ return c.name === ins.name; });
+        if (row) costRows.push(Object.assign({item_id: row.id, updated_at: now}, toCost[i]));
+      });
+      try {
+        if (costRows.length) await dbFetch('supply_costs', {method:'POST', body: costRows, prefer:'return=minimal'});
+        costNote = ' · '+costRows.length+' priced';
+      } catch(e) { costNote = ' · items added, but prices could not be saved — set them with "＋ Set cost"'; }
+    }
     var modal = document.getElementById('supply-modal');
     if (modal) modal.remove();
-    var msg = 'Added '+toInsert.length+' item'+(toInsert.length!==1?'s':'');
+    var msg = 'Added '+toInsert.length+' item'+(toInsert.length!==1?'s':'') + costNote;
     if (skipped.length) msg += ' · skipped '+skipped.length+' duplicate'+(skipped.length!==1?'s':'');
     toast(msg,'success');
     await loadSupplies();
@@ -4629,7 +4819,7 @@ function showSupplyCostModal(id) {
     '<div style="font-family:\'Libre Baskerville\',serif;font-size:19px;font-weight:700;color:var(--ink);margin-bottom:4px;">'+escHtml(it.name)+'</div>' +
     '<div class="section-sub" style="margin-bottom:14px;">What it costs you, so the calculators can work out a cost per ounce, per each, and so on.</div>' +
     '<div class="form-row c2"><div class="form-group"><label>Price you pay ($)</label><input type="number" id="sc-price" min="0" step="0.01" value="'+(c.price!=null?c.price:'')+'" oninput="refreshSupplyCostPreview()"></div>' +
-    '<div class="form-group"><label>…for one</label><input type="text" id="sc-per" value="'+escHtml(it.unit||'')+'" readonly style="background:var(--paper2);" title="Change this in the catalog\'s Unit column"></div></div>' +
+    '<div class="form-group"><label>…for one</label><input type="text" id="sc-per" list="unit-datalist" value="'+escHtml(it.unit||'')+'" placeholder="case, bag, gal…" title="What you order it in — you can change it here"></div></div>' +
     '<div class="form-row c2"><div class="form-group"><label>One holds how many</label><input type="number" id="sc-qty" min="0" step="0.01" value="'+(c.pack_qty!=null?c.pack_qty:'')+'" oninput="refreshSupplyCostPreview()"></div>' +
     '<div class="form-group"><label>…counted in</label><input type="text" id="sc-pu" list="sc-pu-list" value="'+escHtml(c.pack_unit||'')+'" placeholder="g, fl oz or each" oninput="refreshSupplyCostPreview()">' +
     '<datalist id="sc-pu-list"><option>g</option><option>fl oz</option><option>each</option><option>lb</option><option>kg</option><option>gal</option></datalist></div></div>' +
@@ -4650,7 +4840,10 @@ async function saveSupplyCost(id) {
   if (isNaN(price) || price < 0) { toast('Enter the price','warn'); return; }
   if (!(qty > 0)) { toast('Enter how many one holds (more than 0)','warn'); return; }
   var body = {item_id:id, price:price, pack_qty:qty, pack_unit:document.getElementById('sc-pu').value.trim()||'each', updated_at:new Date().toISOString()};
+  var newUnit = (document.getElementById('sc-per').value||'').trim();
+  var itm = supplyItems.find(function(x){ return x.id===id; });
   try {
+    if (itm && newUnit && newUnit !== (itm.unit||'')) await setItemUnit(id, newUnit);
     if (supplyCosts[id]) await dbFetch('supply_costs?item_id=eq.'+id, {method:'PATCH', body:body, prefer:'return=minimal'});
     else await dbFetch('supply_costs', {method:'POST', body:body, prefer:'return=minimal'});
     supplyCosts[id] = body;
