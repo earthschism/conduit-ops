@@ -1,5 +1,7 @@
 <!--
   CONDUIT-OPS BUILD LOG (newest on top — update this whenever the file changes)
+  2026-12-04 — SUPPLY CATALOG (Manage Catalog): category chips across the top (All · Baking · Prep … with counts, tap to filter), a Vendor filter, and sorting — click any column heading (Name, Category, Vendor, Unit, Unit cost, Par, On Hand, Need; click again to flip) or use the Sort by menu (handy on a phone). When sorted by Vendor or Category the list is divided into labelled groups. "Unit cost" sorts by the price you pay. No SQL.
+  2026-12-03b — PHONE FIX for the menu/prepared item editor: the ingredient dropdown was being squeezed to nothing (five fixed-width columns). Each line is now two rows on a phone — ingredient on top, then amount / unit / cost / ✕ — with a divider between lines; the pop-ups use more of the screen; Save / Remove / Cancel stay pinned at the bottom of the editor and recipe card instead of sitting under the long guide box. Desktop layout unchanged. No SQL.
   2026-12-03 — COSTS → INGREDIENTS is now YOUR list: "＋ Add from master list" opens a picker of every supply, green coffee and roasted coffee — tick the ones you actually cook or make with (window cleaner stays out). Recipes only offer those (plus a "＋ Add from master list…" shortcut right inside the recipe editor). Each ingredient shows how many recipes use it; click it to see where it's used (directly, or through a prepared item), click a recipe to open its recipe card. Price is editable right from the list. RECIPE CARDS: every prepared/menu item has a card (ingredients, amounts, cost, margin) and a new PREPARATION GUIDE field in the editor; 🖨 Print card gives a cost-free copy to post by the prep table. REQUIRES SQL: cost_ingredients table + cost_items.instructions column. Also renamed an internal money helper that clashed with the Costs one.
   2026-12-02 — (1) SUPPLIES: Review List now shows what the shopping trip will cost — each line (quantity × the price you pay per order unit), a subtotal on every category or vendor header, and an overall estimate (owner/manager only; items with no price are listed as "unpriced", a blank quantity counts as 1). The Build List count also shows the running estimate and the printed list gets vendor subtotals. (2) SUPPLIES: Unit is now editable right in the Manage Catalog table and in the Set cost popup (case → each, etc.); it also updates the same item on the open list. (3) SUPPLIES: Add Catalog Items has optional Price / holds how many / counted in, so a new item can be priced as it's created. (4) PRINT & EXPORT on phones: jump bar to each sheet, compact roasting cards (batches + green to pull up top), bagging grid becomes per-coffee cards instead of a clipped table, and fulfillment lines are compact. No SQL needed.
   2026-11-22 — SUPPLIES: new "⬆ Upload Costs" button in Manage Catalog — edit the Export All spreadsheet's Price / Pack Qty / Pack Unit columns and upload it back. Matches items by Name, shows a preview (new, changed, unchanged, unmatched, bad rows) before saving, skips rows left blank, and touches nothing but costs.
@@ -55,7 +57,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-03T21:43:41.124Z">
+<meta name="app-version" content="2026-12-03T22:41:33.256Z">
 <title>Conduit Coffee - Orders</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -334,6 +336,29 @@ label{font-size:11px;color:var(--ink3);font-weight:600;display:block;margin-bott
   .print-sheet div[style*="grid-template-columns:1fr 1fr 1fr"]{grid-template-columns:1fr !important;gap:14px !important;}
   #bag-grid-table{font-size:12px !important;}
   #bag-grid-table td,#bag-grid-table th{padding:6px 6px !important;}
+}
+
+/* ── Supply catalog: category chips + sortable headings ── */
+.chip-row{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;margin-bottom:6px;-webkit-overflow-scrolling:touch;}
+.chip{flex:0 0 auto;border:1px solid var(--rule2);background:white;color:var(--ink);border-radius:999px;padding:6px 13px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap;}
+.chip .n{opacity:0.6;font-weight:500;margin-left:4px;}
+.chip.active{background:var(--blue);border-color:var(--blue);color:white;}
+.chip.active .n{opacity:0.85;}
+th.sortable{cursor:pointer;user-select:none;white-space:nowrap;}
+th.sortable:hover{color:var(--blue);}
+tr.group-row td{background:var(--paper2);font-weight:700;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;color:var(--ink2);padding:7px 12px;}
+
+/* ── Recipe editor lines + pinned action bar ── */
+.ci-line{display:grid;grid-template-columns:minmax(0,2fr) 80px 90px 76px 28px;gap:6px;align-items:center;margin-bottom:6px;}
+.modal-actions{position:sticky;bottom:-28px;z-index:2;background:white;display:flex;gap:10px;flex-wrap:wrap;padding:12px 0 28px;margin-top:8px;border-top:1px solid var(--rule);}
+@media screen and (max-width:640px){
+  #standing-mini-modal{padding:8px !important;}
+  #standing-mini-modal > div{padding:16px 16px 12px !important;}
+  #standing-mini-modal .modal-actions{bottom:-12px;padding-bottom:12px;margin-left:-2px;margin-right:-2px;}
+  .ci-line{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto 36px;gap:8px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--rule);}
+  .ci-line > select:first-child{grid-column:1/-1;}
+  .ci-line > div{min-width:64px;text-align:right;}
+  .ci-line .remove-btn{height:38px;}
 }
 
 /* ── PRINT & EXPORT on phones: compact, readable sheets (screen only) ── */
@@ -921,20 +946,27 @@ label{font-size:11px;color:var(--ink3);font-weight:600;display:block;margin-bott
 
     <div class="card">
       <div class="card-title">Supply Catalog</div>
-      <div class="form-row c2" style="margin-bottom:16px;">
+      <div class="chip-row" id="supply-cat-chips"></div>
+      <select id="supply-category-filter" onchange="renderSupplyCatalog()" style="display:none;"><option value="">All categories</option></select>
+      <datalist id="category-datalist"></datalist>
+      <datalist id="vendor-datalist"></datalist>
+      <datalist id="unit-datalist"></datalist>
+      <div class="form-row c2" style="margin-bottom:10px;">
         <div class="form-group"><label>Search</label><input type="text" id="supply-search" placeholder="e.g. blueberry syrup…" oninput="renderSupplyCatalog()"></div>
-        <div class="form-group"><label>Category</label>
-          <select id="supply-category-filter" onchange="renderSupplyCatalog()">
-            <option value="">All categories</option>
-          </select>
-          <datalist id="category-datalist"></datalist>
-          <datalist id="vendor-datalist"></datalist>
-          <datalist id="unit-datalist"></datalist>
+        <div class="form-group"><label>Vendor</label>
+          <select id="supply-vendor-filter" onchange="renderSupplyCatalog()"><option value="">All vendors</option></select>
         </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap;">
+        <span style="font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--ink3);">Sort by</span>
+        <select id="supply-sort" onchange="setSupplySort(this.value)" style="width:auto;margin:0;">
+          <option value="">Default order</option><option value="name">Name</option><option value="category">Category</option><option value="vendor">Vendor</option><option value="unit">Unit</option><option value="cost">Price</option><option value="par">Par</option><option value="onhand">On hand</option><option value="need">Need</option>
+        </select>
+        <button class="btn btn-ghost btn-sm" id="supply-sort-dir" onclick="flipSupplySort()" title="Flip the order" style="display:none;">▲</button>
       </div>
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>Name</th><th>Code</th><th>Category</th><th>Vendor</th><th>Unit</th><th class="num cost-col">Unit cost</th><th class="num">Par</th><th class="num">On Hand</th><th class="num">Need</th><th>Sticky</th><th></th></tr></thead>
+          <thead id="supply-catalog-head"><tr><th class="sortable" data-sort="name">Name</th><th>Code</th><th class="sortable" data-sort="category">Category</th><th class="sortable" data-sort="vendor">Vendor</th><th class="sortable" data-sort="unit">Unit</th><th class="num cost-col sortable" data-sort="cost" title="Sorts by the price you pay">Unit cost</th><th class="num sortable" data-sort="par">Par</th><th class="num sortable" data-sort="onhand">On Hand</th><th class="num sortable" data-sort="need">Need</th><th>Sticky</th><th></th></tr></thead>
           <tbody id="supply-catalog-tbody"><tr><td colspan="11" class="loading"><div class="spinner"></div></td></tr></tbody>
         </table>
       </div>
@@ -1154,7 +1186,7 @@ function getNextMondayDate() {
 }
 
 // ── STATE ──
-console.log('Conduit Ops build: 2026-12-03 — my ingredients list, where-used, recipe cards');
+console.log('Conduit Ops build: 2026-12-04 — catalog chips, vendor filter, sorting');
 let currentUser=null, currentProfile=null;
 let portalAvailableCoffees=[]; // set by loadPortalCoffees — the exact, correctly-whitelisted set for this account
 let currentCycleId=null, cycles=[];
@@ -3625,6 +3657,12 @@ function refreshVendorDatalist() {
   var set = {};
   supplyItems.forEach(function(it){ if (it.vendor) set[it.vendor] = true; });
   dl.innerHTML = Object.keys(set).sort().map(function(v){ return '<option value="'+escHtml(v)+'">'; }).join('');
+  var vf = document.getElementById('supply-vendor-filter');
+  if (vf) {
+    var cur = vf.value, vendors = Object.keys(set).sort();
+    vf.innerHTML = '<option value="">All vendors</option>' + vendors.map(function(v){ return '<option value="'+escHtml(v)+'">'+escHtml(v)+'</option>'; }).join('') + '<option value="__none__">No vendor set</option>';
+    if (cur === '__none__' || vendors.indexOf(cur) > -1) vf.value = cur;
+  }
 }
 
 function refreshCategoryFilterOptions() {
@@ -4087,19 +4125,79 @@ function printReviewList() {
   win.document.close();
 }
 
+var supplySort = {key:'', dir:1};
+function supplySortVal(it, key) {
+  switch (key) {
+    case 'name': return (it.name||'').toLowerCase();
+    case 'category': return displayCategory(it.category).toLowerCase();
+    case 'vendor': return (it.vendor||'').trim().toLowerCase() || null;
+    case 'unit': return (it.unit||'').trim().toLowerCase() || null;
+    case 'cost': var c = supplyCosts[it.id]; var p = c ? parseFloat(c.price) : NaN; return isNaN(p) ? null : p;
+    case 'par': return it.par_level!=null ? +it.par_level : null;
+    case 'onhand': return it.on_hand!=null ? +it.on_hand : null;
+    case 'need': return it.par_level!=null ? Math.max(0, (it.par_level||0) - (it.on_hand||0)) : null;
+  }
+  return null;
+}
+function setSupplySort(key) {
+  supplySort = {key: key, dir: (key==='need'||key==='cost'||key==='par'||key==='onhand') ? -1 : 1};
+  renderSupplyCatalog();
+}
+function sortSupplyBy(key) {
+  if (supplySort.key === key) supplySort.dir = -supplySort.dir;
+  else supplySort = {key: key, dir: (key==='need'||key==='cost'||key==='par'||key==='onhand') ? -1 : 1};
+  renderSupplyCatalog();
+}
+function flipSupplySort() { supplySort.dir = -supplySort.dir; renderSupplyCatalog(); }
+function setSupplyCategory(cat) {
+  var sel = document.getElementById('supply-category-filter'); if (!sel) return;
+  if (cat && ![].some.call(sel.options, function(o){ return o.value===cat; })) sel.insertAdjacentHTML('beforeend','<option value="'+escHtml(cat)+'">'+escHtml(cat)+'</option>');
+  sel.value = cat; renderSupplyCatalog();
+}
 function renderSupplyCatalog() {
   var search = (document.getElementById('supply-search').value || '').toLowerCase().trim();
   var cat = document.getElementById('supply-category-filter').value;
+  var vend = (document.getElementById('supply-vendor-filter')||{}).value || '';
   var isSuppliesManager = currentProfile && ['owner','manager'].includes(currentProfile.role);
+  function vendorOk(it) { return !vend || (vend==='__none__' ? !(it.vendor||'').trim() : (it.vendor||'')===vend); }
+  function searchOk(it) { return !search || it.name.toLowerCase().indexOf(search) > -1; }
+  // category chips — counts follow the search and vendor filters
+  var counts = {}, total = 0;
+  supplyItems.forEach(function(it){ if (vendorOk(it) && searchOk(it)) { var c = displayCategory(it.category); counts[c] = (counts[c]||0) + 1; total++; } });
+  var chipCats = knownCategories().filter(function(c){ return counts[c] || c===cat; });
+  var chipsEl = document.getElementById('supply-cat-chips');
+  if (chipsEl) chipsEl.innerHTML = '<button class="chip'+(!cat?' active':'')+'" onclick="setSupplyCategory(\'\')">All<span class="n">'+total+'</span></button>' +
+    chipCats.map(function(c){ return '<button class="chip'+(c===cat?' active':'')+'" onclick="setSupplyCategory('+escHtml(JSON.stringify(c))+')">'+escHtml(c)+'<span class="n">'+(counts[c]||0)+'</span></button>'; }).join('');
   var filtered = supplyItems.filter(function(it) {
     if (cat && displayCategory(it.category) !== cat) return false;
-    if (search && it.name.toLowerCase().indexOf(search) === -1) return false;
-    return true;
+    return vendorOk(it) && searchOk(it);
+  });
+  // sorting (empty values always last)
+  var sk = supplySort.key;
+  if (sk) filtered = filtered.slice().sort(function(a,b) {
+    var x = supplySortVal(a,sk), y = supplySortVal(b,sk);
+    if (x==null && y!=null) return 1; if (y==null && x!=null) return -1;
+    var r = (x==null && y==null) ? 0 : (x < y ? -1 : (x > y ? 1 : 0));
+    return r*supplySort.dir || (a.name||'').toLowerCase().localeCompare((b.name||'').toLowerCase());
+  });
+  var sel2 = document.getElementById('supply-sort'); if (sel2) sel2.value = sk;
+  var dirBtn = document.getElementById('supply-sort-dir');
+  if (dirBtn) { dirBtn.style.display = sk ? '' : 'none'; dirBtn.textContent = supplySort.dir>0 ? '▲ ascending' : '▼ descending'; }
+  document.querySelectorAll('#supply-catalog-head th.sortable').forEach(function(th) {
+    if (!th.dataset.base) { th.dataset.base = th.textContent; th.onclick = function(){ sortSupplyBy(th.dataset.sort); }; }
+    th.textContent = th.dataset.base + (th.dataset.sort===sk ? (supplySort.dir>0 ? ' ▲' : ' ▼') : '');
   });
   var tbody = document.getElementById('supply-catalog-tbody');
   if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="11" class="empty">No matching items.</td></tr>'; return; }
   document.querySelectorAll('#panel-supplies .cost-col').forEach(function(el){ el.style.display = isSuppliesManager ? '' : 'none'; });
+  var groupBy = (sk==='vendor' || sk==='category') ? sk : null, lastGroup = null, groupCount = {};
+  if (groupBy) filtered.forEach(function(it){ var g = groupBy==='vendor' ? ((it.vendor||'').trim() || 'No vendor set') : displayCategory(it.category); groupCount[g] = (groupCount[g]||0)+1; });
   tbody.innerHTML = filtered.map(function(it) {
+    var groupRow = '';
+    if (groupBy) {
+      var g = groupBy==='vendor' ? ((it.vendor||'').trim() || 'No vendor set') : displayCategory(it.category);
+      if (g !== lastGroup) { lastGroup = g; groupRow = '<tr class="group-row"><td colspan="11">'+escHtml(g)+' <span style="font-weight:400;opacity:0.7;">· '+groupCount[g]+' item'+(groupCount[g]!==1?'s':'')+'</span></td></tr>'; }
+    }
     var stickyToggle = isSuppliesManager
       ? '<input type="checkbox" '+(it.sticky?'checked':'')+' onchange="toggleSticky(\''+it.id+'\',this.checked)" style="width:auto;accent-color:var(--blue);">'
       : (it.sticky ? '<span class="badge badge-blue">Sticky</span>' : '');
@@ -4118,7 +4216,7 @@ function renderSupplyCatalog() {
     var nameCell = isSuppliesManager
       ? '<input type="text" value="'+escHtml(it.name)+'" style="width:160px;font-weight:600;" onchange="updateItemName(\''+it.id+'\',this.value)">'
       : escHtml(it.name);
-    return '<tr>' +
+    return groupRow + '<tr>' +
       '<td style="font-weight:600;">'+nameCell+'</td>' +
       '<td style="color:var(--ink3);font-size:12px;">'+escHtml(it.product_code||'-')+'</td>' +
       '<td>'+categoryCell+'</td>' +
@@ -4634,7 +4732,7 @@ function showRecipeCard(id, backKey) {
     '<div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink3);margin-bottom:4px;">Preparation</div>' +
     (guide ? '<div style="white-space:pre-wrap;font-size:14px;line-height:1.6;border:1px solid var(--rule);border-radius:8px;padding:12px 14px;">'+escHtml(guide)+'</div>'
            : '<div style="color:var(--ink3);font-size:13px;border:1px dashed var(--rule2);border-radius:8px;padding:12px 14px;">No preparation guide yet — tap Edit and add the steps.</div>') +
-    '<div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap;"><button class="btn btn-primary" onclick="showCostItemModal(\''+id+'\')">Edit recipe</button>' +
+    '<div class="modal-actions" style="margin-top:18px;"><button class="btn btn-primary" onclick="showCostItemModal(\''+id+'\')">Edit recipe</button>' +
     '<button class="btn btn-ghost" onclick="printRecipeCard(\''+id+'\')">🖨 Print card</button>' +
     '<button class="btn btn-ghost" style="margin-left:auto;" onclick="closeStandingMiniModal()">Close</button></div>', 620);
 }
@@ -4828,8 +4926,8 @@ function showCostItemModal(id, kind) {
     '<div style="margin:8px 0 12px;"><button class="btn btn-ghost btn-sm" onclick="addCostLine()">+ Add line</button></div>' +
     '<div id="ci-totals" style="font-family:\'DM Mono\',monospace;font-size:14px;padding:10px 12px;background:var(--paper2);border-radius:8px;margin-bottom:14px;"></div>' +
     '<div class="form-group" style="margin-bottom:14px;"><label>Preparation guide <span style="font-weight:400;color:var(--ink3);">(optional — steps, tips, storage)</span></label>' +
-      '<textarea id="ci-instr" rows="6" placeholder="1. Soften the cream cheese…&#10;2. Fold in the scallions…" style="width:100%;font-size:14px;line-height:1.55;">'+escHtml(item.instructions||'')+'</textarea></div>' +
-    '<div style="display:flex;gap:10px;"><button class="btn btn-primary" style="flex:1;" onclick="saveCostItem()">Save</button>' +
+      '<textarea id="ci-instr" rows="5" placeholder="1. Soften the cream cheese…&#10;2. Fold in the scallions…" style="width:100%;font-size:14px;line-height:1.55;">'+escHtml(item.instructions||'')+'</textarea></div>' +
+    '<div class="modal-actions"><button class="btn btn-primary" style="flex:1;" onclick="saveCostItem()">Save</button>' +
     (item.id ? '<button class="btn btn-ghost" style="color:#c0392b;" onclick="removeCostItem(\''+item.id+'\')">Remove</button>' : '') +
     '<button class="btn btn-ghost" onclick="closeStandingMiniModal()">Cancel</button></div>', 760);
   var lines = item.id ? costState.lines.filter(function(l){ return l.item_id===item.id; }) : [];
@@ -4852,7 +4950,6 @@ function ingredientSelectHtml(selectedKey) {
 function addCostLine(l) {
   var n = costEdit.n++;
   var d = document.createElement('div'); d.className = 'ci-line'; d.id = 'cl-'+n;
-  d.style.cssText = 'display:grid;grid-template-columns:minmax(0,2fr) 80px 90px 76px 28px;gap:6px;align-items:center;margin-bottom:6px;';
   var key = l ? l.line_type+':'+l.ref_id : '';
   d.innerHTML = '<select id="cl-ing-'+n+'" onchange="onCostIngredientChange('+n+')">'+ingredientSelectHtml(key)+'</select>' +
     '<input type="number" id="cl-qty-'+n+'" min="0" step="0.01" placeholder="amt" value="'+(l?l.qty:'')+'" oninput="refreshCostTotals()">' +
