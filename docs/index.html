@@ -1,5 +1,6 @@
 <!--
   CONDUIT-OPS BUILD LOG (newest on top — update this whenever the file changes)
+  2026-12-03 — COSTS → INGREDIENTS is now YOUR list: "＋ Add from master list" opens a picker of every supply, green coffee and roasted coffee — tick the ones you actually cook or make with (window cleaner stays out). Recipes only offer those (plus a "＋ Add from master list…" shortcut right inside the recipe editor). Each ingredient shows how many recipes use it; click it to see where it's used (directly, or through a prepared item), click a recipe to open its recipe card. Price is editable right from the list. RECIPE CARDS: every prepared/menu item has a card (ingredients, amounts, cost, margin) and a new PREPARATION GUIDE field in the editor; 🖨 Print card gives a cost-free copy to post by the prep table. REQUIRES SQL: cost_ingredients table + cost_items.instructions column. Also renamed an internal money helper that clashed with the Costs one.
   2026-12-02 — (1) SUPPLIES: Review List now shows what the shopping trip will cost — each line (quantity × the price you pay per order unit), a subtotal on every category or vendor header, and an overall estimate (owner/manager only; items with no price are listed as "unpriced", a blank quantity counts as 1). The Build List count also shows the running estimate and the printed list gets vendor subtotals. (2) SUPPLIES: Unit is now editable right in the Manage Catalog table and in the Set cost popup (case → each, etc.); it also updates the same item on the open list. (3) SUPPLIES: Add Catalog Items has optional Price / holds how many / counted in, so a new item can be priced as it's created. (4) PRINT & EXPORT on phones: jump bar to each sheet, compact roasting cards (batches + green to pull up top), bagging grid becomes per-coffee cards instead of a clipped table, and fulfillment lines are compact. No SQL needed.
   2026-11-22 — SUPPLIES: new "⬆ Upload Costs" button in Manage Catalog — edit the Export All spreadsheet's Price / Pack Qty / Pack Unit columns and upload it back. Matches items by Name, shows a preview (new, changed, unchanged, unmatched, bad rows) before saving, skips rows left blank, and touches nothing but costs.
   2026-11-21 — NEW COSTS TAB (owner/manager): Ingredients (supplies, green and roasted coffees with their costs), Prepared Items (recipes with a batch yield → cost per unit, usable inside other recipes), Menu Items (recipes of ingredients, prepared items and labor with menu price → margin and food cost %), and Labor (adjustable named hourly rates, charged by the minute). Fluids fl oz, solids g, countables each; coffee priced per lb converts to g. Recipes can't contain themselves. REQUIRES SQL: labor_rates, cost_items, cost_item_lines tables.
@@ -54,7 +55,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-02T19:48:14.385Z">
+<meta name="app-version" content="2026-12-03T21:43:41.124Z">
 <title>Conduit Coffee - Orders</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -1153,7 +1154,7 @@ function getNextMondayDate() {
 }
 
 // ── STATE ──
-console.log('Conduit Ops build: 2026-12-02 — shopping total, editable units, phone print sheets');
+console.log('Conduit Ops build: 2026-12-03 — my ingredients list, where-used, recipe cards');
 let currentUser=null, currentProfile=null;
 let portalAvailableCoffees=[]; // set by loadPortalCoffees — the exact, correctly-whitelisted set for this account
 let currentCycleId=null, cycles=[];
@@ -3503,7 +3504,7 @@ async function saveGreenModal(id) {
       if (greenByName(name)) { toast('That green coffee is already on the list','warn'); return; }
       await dbFetch('green_coffees', {method:'POST', body:body, prefer:'return=minimal'});
     }
-    closeStandingMiniModal(); toast('Green coffee saved','success'); renderGreenView();
+    closeStandingMiniModal(); toast('Green coffee saved','success'); renderGreenView(); refreshCostsIfOpen(true);
   } catch(e) { toast('Error saving: '+e.message,'error'); }
 }
 async function importGreensFromBlends() {
@@ -3699,7 +3700,7 @@ function renderChecklist() {
   if (countBadge) {
     countBadge.textContent = weeklyList.length + (weeklyList.length===1 ? ' item on list' : ' items on list');
     var bsm = listCostSummary(weeklyList);
-    if (isCostUser() && bsm.priced) countBadge.textContent += ' · ≈ ' + fmtMoney(bsm.total);
+    if (isCostUser() && bsm.priced) countBadge.textContent += ' · ≈ ' + fmtTrip(bsm.total);
   }
 
   var items = supplyItems.filter(function(it) {
@@ -3854,7 +3855,7 @@ async function removeAdHocListItem(id) {
 
 // ── SHOPPING-TRIP COST (owner/manager only; price is what you pay per order unit) ──
 function isCostUser() { return !!(currentProfile && ['owner','manager'].includes(currentProfile.role)); }
-function fmtMoney(n) { return '$' + n.toFixed(2); }
+function fmtTrip(n) { return '$' + n.toFixed(2); }
 // quantity × price per order unit. Blank quantity = 1 (it's on the list, so you're buying one). Unreadable quantity or no price = unknown.
 function listLineCost(w) {
   if (!w.item_id) return null;
@@ -3873,7 +3874,7 @@ function listCostSummary(items) {
 function costTag(items, style) {
   if (!isCostUser()) return '';
   var sm = listCostSummary(items); if (!sm.priced) return '';
-  return '<span style="font-family:\'DM Mono\',monospace;font-weight:700;'+(style||'')+'">'+fmtMoney(sm.total)+
+  return '<span style="font-family:\'DM Mono\',monospace;font-weight:700;'+(style||'')+'">'+fmtTrip(sm.total)+
     (sm.unpriced ? '<span style="font-weight:400;opacity:0.65;font-size:11px;"> +'+sm.unpriced+' unpriced</span>' : '')+'</span>';
 }
 
@@ -3910,7 +3911,7 @@ function reviewItemRowHtml(w) {
   return '<div class="checklist-row'+(w.fulfilled?' checked':'')+'">' +
     '<span class="cl-name">'+escHtml(name)+'</span>' +
     '<span style="font-size:13px;color:var(--ink3);min-width:60px;text-align:right;">'+(qty ? escHtml(qty)+(w.unit?' '+escHtml(w.unit):'') : '—')+'</span>' +
-    (isCostUser() ? '<span style="font-family:\'DM Mono\',monospace;font-size:12px;color:var(--ink3);min-width:56px;text-align:right;">'+(listLineCost(w)!=null ? fmtMoney(listLineCost(w)) : '—')+'</span>' : '') +
+    (isCostUser() ? '<span style="font-family:\'DM Mono\',monospace;font-size:12px;color:var(--ink3);min-width:56px;text-align:right;">'+(listLineCost(w)!=null ? fmtTrip(listLineCost(w)) : '—')+'</span>' : '') +
     '<label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink3);white-space:nowrap;">' +
       '<input type="checkbox" '+(w.fulfilled?'checked':'')+' onchange="toggleReviewDone(\''+w.id+'\',this.checked)" style="width:18px;height:18px;accent-color:var(--green2);">Done' +
     '</label>' +
@@ -3933,7 +3934,7 @@ function renderReviewList() {
   if (totBadge) {
     var sm = listCostSummary(weeklyList);
     totBadge.innerHTML = (isCostUser() && sm.priced)
-      ? 'Estimated trip: <strong style="font-family:\'DM Mono\',monospace;">'+fmtMoney(sm.total)+'</strong>'+(sm.unpriced ? ' <span style="color:var(--ink3);">· '+sm.unpriced+' not priced</span>' : '')
+      ? 'Estimated trip: <strong style="font-family:\'DM Mono\',monospace;">'+fmtTrip(sm.total)+'</strong>'+(sm.unpriced ? ' <span style="color:var(--ink3);">· '+sm.unpriced+' not priced</span>' : '')
       : '';
   }
 
@@ -4068,7 +4069,7 @@ function printReviewList() {
     }).join('');
     var vsm = listCostSummary(byVendor[ven]);
     return '<div style="margin-bottom:16px;page-break-inside:avoid;">'+
-      '<div style="font-family:\'Libre Baskerville\',serif;font-size:15px;font-weight:700;background:#1c1714;color:white;padding:6px 10px;display:flex;justify-content:space-between;"><span>'+escHtml(ven)+'</span>'+(isCostUser() && vsm.priced ? '<span>'+fmtMoney(vsm.total)+(vsm.unpriced?' + '+vsm.unpriced+' unpriced':'')+'</span>' : '')+'</div>'+
+      '<div style="font-family:\'Libre Baskerville\',serif;font-size:15px;font-weight:700;background:#1c1714;color:white;padding:6px 10px;display:flex;justify-content:space-between;"><span>'+escHtml(ven)+'</span>'+(isCostUser() && vsm.priced ? '<span>'+fmtTrip(vsm.total)+(vsm.unpriced?' + '+vsm.unpriced+' unpriced':'')+'</span>' : '')+'</div>'+
       '<table style="width:100%;border-collapse:collapse;">'+rows+'</table>'+
     '</div>';
   }).join('');
@@ -4080,7 +4081,7 @@ function printReviewList() {
     '@media print{body{padding:8px;}@page{margin:1cm;}}</style></head><body>'+
     '<div style="font-family:\'Libre Baskerville\',serif;font-size:18px;font-weight:700;margin-bottom:14px;">Shopping List — '+new Date().toLocaleDateString()+'</div>'+
     bodyHtml+
-    (function(){ var g = listCostSummary(weeklyList); return (isCostUser() && g.priced) ? '<div style="margin-top:10px;padding-top:8px;border-top:2px solid #1c1714;font-weight:700;text-align:right;">Estimated total: '+fmtMoney(g.total)+(g.unpriced?' <span style="font-weight:400;font-size:12px;">('+g.unpriced+' item'+(g.unpriced!==1?'s':'')+' not priced)</span>':'')+'</div>' : ''; })()+
+    (function(){ var g = listCostSummary(weeklyList); return (isCostUser() && g.priced) ? '<div style="margin-top:10px;padding-top:8px;border-top:2px solid #1c1714;font-weight:700;text-align:right;">Estimated total: '+fmtTrip(g.total)+(g.unpriced?' <span style="font-weight:400;font-size:12px;">('+g.unpriced+' item'+(g.unpriced!==1?'s':'')+' not priced)</span>':'')+'</div>' : ''; })()+
     '<script>window.onload=function(){window.print();}<\/script>'+
     '</body></html>');
   win.document.close();
@@ -4392,7 +4393,7 @@ function unitsForFamily(fam, base) {
 }
 function defaultUnitFor(fam, base) { return fam==='weight' ? 'g' : (fam==='volume' ? 'fl oz' : (base||'each')); }
 
-var costState = {items:[], lines:[], labor:[], loaded:false, view:'ingredients'};
+var costState = {items:[], lines:[], labor:[], loaded:false, view:'ingredients', ingSet:{}, ingOK:false};
 
 async function loadCostsTab() {
   var body = document.getElementById('costs-body');
@@ -4406,6 +4407,9 @@ async function loadCostsTab() {
   supplyCosts = {}; (await get('supply_costs?select=*', [])).forEach(function(c){ supplyCosts[c.item_id] = c; });
   greenCoffees = await get('green_coffees?select=*&order=name', []);
   catalogRows = await get('coffees?select=*&order=sort_order', []);
+  costState.ingSet = {}; costState.ingOK = false;
+  try { (await dbFetch('cost_ingredients?select=ref_key')).forEach(function(r){ costState.ingSet[r.ref_key] = true; }); costState.ingOK = true; }
+  catch(e) { fail.push('cost_ingredients'); }
   costState.loaded = true;
   if (fail.length) toast('Some cost data did not load ('+fail.filter(function(v,i,a){return a.indexOf(v)===i;}).join(', ')+') — has the SQL been run?','warn');
   switchCostsView(costState.view);
@@ -4455,11 +4459,23 @@ function ingredientFor(key, stack) {
   }
   return null;
 }
+// the keys of every supply / green / roasted coffee that a (live) recipe already uses
+function inUseKeys() {
+  var live = {}; costState.items.forEach(function(i){ live[i.id] = true; });
+  var out = {};
+  costState.lines.forEach(function(l){ if (live[l.item_id] && (l.line_type==='supply' || l.line_type==='green' || l.line_type==='coffee')) out[l.line_type+':'+l.ref_id] = true; });
+  return out;
+}
+// is this item part of "my ingredients"? (chosen from the master list, or already in a recipe). If the SQL hasn't been run yet, everything is allowed.
+function ingAllowedFn() {
+  var used = inUseKeys();
+  return function(key) { return !costState.ingOK || !!costState.ingSet[key] || !!used[key]; };
+}
 function allIngredientOptions(excludeItemId) {
-  var out = [];
-  supplyItems.forEach(function(it){ if (unitCostOf(supplyCosts[it.id])!=null) out.push(ingredientFor('supply:'+it.id)); });
-  greenCoffees.filter(function(g){ return g.active!==false && parseFloat(g.cost_per_lb)>0; }).forEach(function(g){ out.push(ingredientFor('green:'+g.id)); });
-  catalogRows.filter(function(c){ return c.active!==false; }).forEach(function(c){ out.push(ingredientFor('coffee:'+c.sku)); });
+  var ok = ingAllowedFn(), out = [];
+  supplyItems.forEach(function(it){ var k = 'supply:'+it.id; if (ok(k)) out.push(ingredientFor(k)); });
+  greenCoffees.filter(function(g){ return g.active!==false; }).forEach(function(g){ var k = 'green:'+g.id; if (ok(k)) out.push(ingredientFor(k)); });
+  catalogRows.filter(function(c){ return c.active!==false; }).forEach(function(c){ var k = 'coffee:'+c.sku; if (ok(k)) out.push(ingredientFor(k)); });
   costState.items.filter(function(i){ return i.kind==='prepared' && i.id!==excludeItemId; }).forEach(function(i){ out.push(ingredientFor('item:'+i.id)); });
   costState.labor.forEach(function(l){ out.push(ingredientFor('labor:'+l.id)); });
   return out.filter(Boolean);
@@ -4488,33 +4504,235 @@ function itemTotal(item, stack) {
   });
   return {cost: err ? null : total, err: err, partial: total};
 }
+function costsPanelOpen() { var p = document.getElementById('panel-costs'); return !!(p && p.classList.contains('active')); }
+function refreshCostsIfOpen(reload) { if (!costsPanelOpen() || !costState.loaded) return; if (reload) loadCostsTab(); else switchCostsView(costState.view); }
 function fmtMoney(v) { return v==null ? '—' : (v<1 ? '$'+v.toFixed(3) : '$'+v.toFixed(2)); }
 
-// ── Ingredients view ──
+// ── Ingredients view (YOUR list, chosen from the master lists) ──
+function myIngredientKeys() {
+  var keys = {};
+  if (costState.ingOK) Object.keys(costState.ingSet).forEach(function(k){ keys[k] = true; });
+  var used = inUseKeys(); Object.keys(used).forEach(function(k){ keys[k] = true; });
+  return Object.keys(keys);
+}
 function renderIngredientsView() {
   var body = document.getElementById('costs-body');
-  body.innerHTML = '<div class="card"><div class="card-title">Ingredients</div>' +
-    '<div class="section-sub" style="margin-bottom:12px;">Everything you can build recipes from. Prices come from where they\'re kept — Supplies (per item), Coffees → Green Coffees, and each coffee\'s blend. Fluids are in fl oz, solids in g.</div>' +
-    '<div class="form-group" style="max-width:320px;margin-bottom:12px;"><input type="search" id="ing-search" placeholder="Search ingredients…" oninput="renderIngredientRows()"></div>' +
-    '<div class="tbl-wrap"><table class="stack-m"><thead><tr><th>Ingredient</th><th>Type</th><th style="text-align:right;">Cost</th><th>Per</th></tr></thead><tbody id="ing-tbody"></tbody></table></div></div>';
+  body.innerHTML = '<div class="card"><div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px;">' +
+    '<div><div class="card-title" style="margin-bottom:2px;">My Ingredients</div>' +
+    '<div class="section-sub">What you actually cook and make with, picked from your supplies, green coffees and roasted coffees. Tap a price to change it; tap “used in” to see which recipes use it.</div></div>' +
+    '<button class="btn btn-primary btn-sm" onclick="showIngredientPicker()">＋ Add from master list</button></div>' +
+    (costState.ingOK ? '' : '<div style="background:#fdf3d8;border:1px solid #e6c870;border-radius:8px;padding:10px 12px;font-size:13px;margin:10px 0;">The ingredient list needs one quick SQL step before it can save your choices (see the build notes). Until then every item is available in recipes.</div>') +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0;">' +
+      '<div class="form-group" style="margin:0;flex:1;min-width:180px;max-width:320px;"><input type="search" id="ing-search" placeholder="Search my ingredients…" oninput="renderIngredientRows()"></div>' +
+      '<select id="ing-type" onchange="renderIngredientRows()" style="width:auto;margin:0;"><option value="">All types</option><option value="supply">Supplies</option><option value="green">Green coffees</option><option value="coffee">Roasted coffees</option></select>' +
+    '</div>' +
+    '<div class="tbl-wrap"><table class="stack-m"><thead><tr><th>Ingredient</th><th>Type</th><th style="text-align:right;">Cost</th><th>Per</th><th>Used in</th><th></th></tr></thead><tbody id="ing-tbody"></tbody></table></div></div>';
   renderIngredientRows();
 }
 function renderIngredientRows() {
   var q = ((document.getElementById('ing-search')||{}).value||'').toLowerCase().trim();
-  var rows = [];
-  supplyItems.forEach(function(it){ rows.push(ingredientFor('supply:'+it.id)); });
-  greenCoffees.filter(function(g){ return g.active!==false; }).forEach(function(g){ rows.push(ingredientFor('green:'+g.id)); });
-  catalogRows.filter(function(c){ return c.active!==false; }).forEach(function(c){ rows.push(ingredientFor('coffee:'+c.sku)); });
-  rows = rows.filter(function(r){ return r && (!q || r.label.toLowerCase().indexOf(q) > -1); });
-  var noCost = 0;
+  var tf = (document.getElementById('ing-type')||{}).value || '';
+  var all = myIngredientKeys().map(function(k){ return ingredientFor(k); }).filter(Boolean);
+  var rows = all.filter(function(r){ return (!tf || r.key.split(':')[0]===tf) && (!q || r.label.toLowerCase().indexOf(q) > -1); });
+  var order = {Supplies:0, 'Green coffees':1, 'Roasted coffees':2};
+  rows.sort(function(a,b){ return (order[a.group]-order[b.group]) || a.label.localeCompare(b.label); });
   var html = rows.map(function(r) {
-    if (r.cost==null) noCost++;
+    var type = r.key.split(':')[0], ref = r.key.slice(type.length+1), kq = escHtml(JSON.stringify(r.key));
+    var editFn = type==='supply' ? "showSupplyCostModal('"+ref+"')" : (type==='green' ? "showGreenModal('"+ref+"')" : '');
+    var costCell = r.cost==null
+      ? (editFn ? '<button class="btn btn-ghost btn-sm" style="font-size:11px;" onclick="'+editFn+'">＋ Set price</button>' : '<span style="color:var(--ink3);">no price yet</span>')
+      : (editFn ? '<a href="#" onclick="'+editFn+';return false;" title="Click to change" style="color:var(--ink);text-decoration:none;border-bottom:1px dashed var(--ink3);">'+fmtMoney(r.cost)+'</a>' : fmtMoney(r.cost));
+    var use = usageOf(r.key).length;
+    var useCell = use ? '<a href="#" onclick="showIngredientUsage('+kq+');return false;" style="color:var(--blue);font-weight:600;">'+use+' recipe'+(use!==1?'s':'')+'</a>' : '<span style="color:var(--ink3);">—</span>';
     return '<tr><td style="font-weight:600;">'+escHtml(r.label)+'</td><td style="font-size:12px;color:var(--ink3);">'+escHtml(r.group)+'</td>' +
-      '<td class="num" style="font-family:\'DM Mono\',monospace;">'+(r.cost==null?'<span style="color:var(--ink3);">no price yet</span>':fmtMoney(r.cost))+'</td>' +
-      '<td style="color:var(--ink3);">'+(r.cost==null?'':'per '+escHtml(r.base)+(r.family==='weight'&&r.base==='lb'?' <span style="font-size:11px;">('+fmtMoney(r.cost/453.592)+'/g)</span>':''))+'</td></tr>';
+      '<td class="num" style="font-family:\'DM Mono\',monospace;">'+costCell+'</td>' +
+      '<td style="color:var(--ink3);">'+(r.cost==null?'':'per '+escHtml(r.base)+(r.family==='weight'&&r.base==='lb'?' <span style="font-size:11px;">('+fmtMoney(r.cost/453.592)+'/g)</span>':''))+'</td>' +
+      '<td>'+useCell+'</td>' +
+      '<td style="white-space:nowrap;">'+(use?'':'<button class="btn btn-ghost btn-sm" style="color:#c0392b;" title="Take it off my list" onclick="removeIngredient('+kq+')">✕</button>')+'</td></tr>';
   }).join('');
-  document.getElementById('ing-tbody').innerHTML = html || '<tr><td colspan="4" class="empty">Nothing matches.</td></tr>';
+  var empty = all.length
+    ? '<tr><td colspan="6" class="empty">Nothing matches.</td></tr>'
+    : '<tr><td colspan="6" class="empty">Nothing on your list yet — use “＋ Add from master list” and tick what you cook or make with.</td></tr>';
+  document.getElementById('ing-tbody').innerHTML = html || empty;
   applyStackLabels();
+}
+async function removeIngredient(key) {
+  if (usageOf(key).length) { toast('It\'s used in a recipe — take it out of the recipe first','warn'); return; }
+  try {
+    await dbFetch('cost_ingredients?ref_key=eq.'+key, {method:'DELETE', prefer:'return=minimal'});
+    delete costState.ingSet[key]; renderIngredientRows();
+  } catch(e) { toast('Error: '+e.message,'error'); }
+}
+
+// every recipe affected by an ingredient: direct lines, then recipes that use a prepared item that uses it
+function usageOf(key) {
+  var type = key.split(':')[0], ref = key.slice(type.length+1);
+  var byId = {}; costState.items.forEach(function(i){ byId[i.id] = i; });
+  var res = [], seen = {};
+  costState.lines.filter(function(l){ return l.line_type===type && l.ref_id===ref && byId[l.item_id]; }).forEach(function(l) {
+    if (seen[l.item_id]) return; seen[l.item_id] = true; res.push({item:byId[l.item_id], line:l, via:[]});
+  });
+  var queue = res.slice();
+  while (queue.length) {
+    var cur = queue.shift();
+    costState.lines.filter(function(l){ return l.line_type==='item' && l.ref_id===cur.item.id && byId[l.item_id]; }).forEach(function(l) {
+      if (seen[l.item_id]) return; seen[l.item_id] = true;
+      var r = {item:byId[l.item_id], line:null, via:cur.via.concat([cur.item.name])}; res.push(r); queue.push(r);
+    });
+  }
+  return res;
+}
+function showIngredientUsage(key) {
+  var ing = ingredientFor(key); if (!ing) return;
+  var type = key.split(':')[0], ref = key.slice(type.length+1);
+  var use = usageOf(key), direct = use.filter(function(u){ return u.line; }), indirect = use.filter(function(u){ return !u.line; });
+  function row(u) {
+    var it = u.item, kind = it.kind==='menu' ? 'Menu' : 'Prepared';
+    var amt = u.line ? escHtml(String(u.line.qty))+' '+escHtml(u.line.unit||'') : 'via '+u.via.map(escHtml).join(' → ');
+    return '<a href="#" onclick="showRecipeCard(\''+it.id+'\','+escHtml(JSON.stringify(key))+');return false;" style="display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--rule);text-decoration:none;color:var(--ink);">' +
+      '<span><strong>'+escHtml(it.name)+'</strong> <span class="badge '+(it.kind==='menu'?'badge-blue':'badge-gray')+'" style="margin-left:4px;">'+kind+'</span></span>' +
+      '<span style="font-family:\'DM Mono\',monospace;font-size:12px;color:var(--ink3);text-align:right;">'+amt+' ›</span></a>';
+  }
+  var editFn = type==='supply' ? "showSupplyCostModal('"+ref+"')" : (type==='green' ? "showGreenModal('"+ref+"')" : '');
+  standingModalShell(
+    '<div style="font-family:\'Libre Baskerville\',serif;font-size:19px;font-weight:700;color:var(--ink);margin-bottom:2px;">'+escHtml(ing.label)+'</div>' +
+    '<div class="section-sub" style="margin-bottom:12px;">'+(ing.cost==null ? 'No price yet' : fmtMoney(ing.cost)+' per '+escHtml(ing.base)) + ' · used in '+use.length+' recipe'+(use.length!==1?'s':'')+'</div>' +
+    (direct.length ? '<div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink3);margin:6px 0 4px;">Used directly in</div><div style="border:1px solid var(--rule);border-radius:8px;overflow:hidden;">'+direct.map(row).join('')+'</div>' : '') +
+    (indirect.length ? '<div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink3);margin:14px 0 4px;">Through prepared items</div><div style="border:1px solid var(--rule);border-radius:8px;overflow:hidden;">'+indirect.map(row).join('')+'</div>' : '') +
+    (use.length ? '' : '<div class="empty">Not in any recipe yet.</div>') +
+    '<div style="display:flex;gap:10px;margin-top:16px;">'+(editFn ? '<button class="btn btn-ghost" onclick="'+editFn+'">'+(ing.cost==null?'Set price':'Change price')+'</button>' : '')+'<button class="btn btn-ghost" style="margin-left:auto;" onclick="closeStandingMiniModal()">Close</button></div>', 560);
+}
+
+// ── Recipe card: ingredients, cost, and the preparation guide ──
+function recipeFacts(item) {
+  return item.kind==='menu'
+    ? 'Menu item'+(item.category?' · '+item.category:'')+(parseFloat(item.sell_price)>0?' · sells for '+fmtMoney(parseFloat(item.sell_price)):'')
+    : 'Prepared item'+(item.category?' · '+item.category:'')+(item.yield_qty!=null?' · one batch makes '+item.yield_qty+' '+(item.yield_unit||''):'');
+}
+function showRecipeCard(id, backKey) {
+  var item = costState.items.find(function(x){ return x.id===id; }); if (!item) return;
+  var t = itemTotal(item), lines = costState.lines.filter(function(l){ return l.item_id===id; }).sort(function(a,b){ return (a.sort_order||0)-(b.sort_order||0); });
+  var rows = lines.map(function(l) {
+    var ing = ingredientFor(l.line_type+':'+l.ref_id), lc = lineCost(l);
+    var name = !ing ? '<span style="color:#c0392b;">(missing)</span>'
+      : (l.line_type==='item' ? '<a href="#" onclick="showRecipeCard(\''+l.ref_id+'\');return false;" style="color:var(--blue);font-weight:600;">'+escHtml(ing.label)+'</a> <span class="badge badge-gray">prepared</span>' : escHtml(ing.label));
+    return '<tr><td>'+name+'</td><td class="num" style="font-family:\'DM Mono\',monospace;white-space:nowrap;">'+escHtml(String(l.qty))+' '+escHtml(l.unit||'')+'</td>' +
+      '<td class="num" style="font-family:\'DM Mono\',monospace;">'+(lc.cost!=null ? fmtMoney(lc.cost) : '<span title="'+escHtml(lc.err||'')+'" style="color:#c49a2a;">⚠</span>')+'</td></tr>';
+  }).join('');
+  var price = parseFloat(item.sell_price), yq = parseFloat(item.yield_qty);
+  var summary = 'Total cost <strong>'+fmtMoney(t.cost)+'</strong>';
+  if (item.kind==='menu' && t.cost!=null && price>0) summary += ' · margin <strong>'+fmtMoney(price-t.cost)+'</strong> · food cost <strong>'+(Math.round(t.cost/price*1000)/10)+'%</strong>';
+  if (item.kind!=='menu' && t.cost!=null && yq>0) summary += ' · <strong>'+fmtMoney(t.cost/yq)+'</strong> per '+escHtml(item.yield_unit||'unit');
+  var guide = (item.instructions||'').trim();
+  standingModalShell(
+    (backKey ? '<a href="#" onclick="showIngredientUsage('+escHtml(JSON.stringify(backKey))+');return false;" style="font-size:12px;color:var(--ink3);text-decoration:none;">‹ Back</a>' : '') +
+    '<div style="font-family:\'Libre Baskerville\',serif;font-size:21px;font-weight:700;color:var(--ink);margin:2px 0 2px;">'+escHtml(item.name)+'</div>' +
+    '<div class="section-sub" style="margin-bottom:14px;">'+escHtml(recipeFacts(item))+'</div>' +
+    '<div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink3);margin-bottom:4px;">Ingredients</div>' +
+    '<table style="width:100%;border-collapse:collapse;font-size:14px;"><tbody>'+(rows || '<tr><td class="empty">No ingredients yet.</td></tr>')+'</tbody></table>' +
+    '<div style="padding:10px 12px;background:var(--paper2);border-radius:8px;margin:12px 0 16px;font-size:14px;">'+summary+'</div>' +
+    '<div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink3);margin-bottom:4px;">Preparation</div>' +
+    (guide ? '<div style="white-space:pre-wrap;font-size:14px;line-height:1.6;border:1px solid var(--rule);border-radius:8px;padding:12px 14px;">'+escHtml(guide)+'</div>'
+           : '<div style="color:var(--ink3);font-size:13px;border:1px dashed var(--rule2);border-radius:8px;padding:12px 14px;">No preparation guide yet — tap Edit and add the steps.</div>') +
+    '<div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap;"><button class="btn btn-primary" onclick="showCostItemModal(\''+id+'\')">Edit recipe</button>' +
+    '<button class="btn btn-ghost" onclick="printRecipeCard(\''+id+'\')">🖨 Print card</button>' +
+    '<button class="btn btn-ghost" style="margin-left:auto;" onclick="closeStandingMiniModal()">Close</button></div>', 620);
+}
+// printable copy — no costs, so it can be posted by the prep table
+function printRecipeCard(id) {
+  var item = costState.items.find(function(x){ return x.id===id; }); if (!item) return;
+  var lines = costState.lines.filter(function(l){ return l.item_id===id; }).sort(function(a,b){ return (a.sort_order||0)-(b.sort_order||0); });
+  var rows = lines.map(function(l) {
+    var ing = ingredientFor(l.line_type+':'+l.ref_id);
+    return '<tr><td style="padding:6px 10px;border-bottom:1px solid #e8ddd0;">'+escHtml(ing ? ing.label : '(missing)')+'</td><td style="padding:6px 10px;border-bottom:1px solid #e8ddd0;text-align:right;white-space:nowrap;">'+escHtml(String(l.qty))+' '+escHtml(l.unit||'')+'</td></tr>';
+  }).join('');
+  var guide = (item.instructions||'').trim();
+  var facts = item.kind==='menu' ? (item.category||'Menu item') : 'Makes '+(item.yield_qty!=null?item.yield_qty+' '+(item.yield_unit||''):'one batch');
+  var win = window.open('', '_blank', 'width=800,height=800');
+  if (!win) { toast('Allow pop-ups to print the card','warn'); return; }
+  win.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>'+escHtml(item.name)+'</title>'+
+    '<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&family=DM+Sans:wght@400;600&display=swap" rel="stylesheet">'+
+    '<style>*{box-sizing:border-box;margin:0;padding:0;}body{font-family:\'DM Sans\',sans-serif;color:#1c1714;padding:28px;max-width:720px;margin:0 auto;}'+
+    'h1{font-family:\'Libre Baskerville\',serif;font-size:26px;margin-bottom:4px;}.sub{color:#6b5f55;margin-bottom:18px;}h2{font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#6b5f55;margin:18px 0 6px;}'+
+    'table{width:100%;border-collapse:collapse;font-size:15px;}.steps{white-space:pre-wrap;font-size:15px;line-height:1.7;}@media print{body{padding:8px;}@page{margin:1.2cm;}}</style></head><body>'+
+    '<h1>'+escHtml(item.name)+'</h1><div class="sub">'+escHtml(facts)+'</div>'+
+    '<h2>Ingredients</h2><table>'+rows+'</table>'+
+    '<h2>Preparation</h2><div class="steps">'+(guide ? escHtml(guide) : '&nbsp;')+'</div>'+
+    '<script>window.onload=function(){window.print();}<\/script></body></html>');
+  win.document.close();
+}
+
+// ── Master-list picker: tick what you actually use ──
+var ingPick = {sel:{}, type:'supply', onDone:null, shown:false};
+function ingPickRows(type) {
+  var rows = [];
+  if (type==='supply') supplyItems.forEach(function(it){ rows.push({key:'supply:'+it.id, name:it.name, meta:[displayCategory(it.category), it.vendor].filter(Boolean).join(' · '), priced:unitCostOf(supplyCosts[it.id])!=null}); });
+  else if (type==='green') greenCoffees.filter(function(g){ return g.active!==false; }).forEach(function(g){ rows.push({key:'green:'+g.id, name:g.name, meta:g.origin||'', priced:parseFloat(g.cost_per_lb)>0}); });
+  else catalogRows.filter(function(c){ return c.active!==false; }).forEach(function(c){ rows.push({key:'coffee:'+c.sku, name:c.name, meta:c.sku, priced:roastedCostFor(c).roasted!=null}); });
+  return rows.sort(function(a,b){ return a.name.localeCompare(b.name); });
+}
+function showIngredientPicker(onDone) {
+  var old = document.getElementById('ing-picker-modal'); if (old) old.remove();
+  var sel = {}; if (costState.ingOK) Object.keys(costState.ingSet).forEach(function(k){ sel[k] = true; });
+  var used = inUseKeys(); Object.keys(used).forEach(function(k){ sel[k] = true; });
+  ingPick = {sel:sel, used:used, type:'supply', onDone:(typeof onDone==='function' ? onDone : null)};
+  var m = document.createElement('div'); m.id = 'ing-picker-modal';
+  m.style.cssText = 'position:fixed;inset:0;background:rgba(28,23,20,0.5);z-index:400;display:flex;align-items:center;justify-content:center;padding:16px;';
+  m.innerHTML = '<div style="background:white;border-radius:12px;padding:22px;max-width:640px;width:100%;height:min(86vh,760px);display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(28,23,20,0.3);">' +
+    '<div style="font-family:\'Libre Baskerville\',serif;font-size:20px;font-weight:700;color:var(--ink);">Choose your ingredients</div>' +
+    '<div class="section-sub" style="margin:2px 0 10px;">Tick the things you actually cook or make with. Everything else stays out of your recipe lists.'+(costState.ingOK?'':' <strong style="color:#c0392b;">Run the SQL first or this can\'t save.</strong>')+'</div>' +
+    '<div id="ing-pick-tabs" style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;"></div>' +
+    '<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap;"><input type="search" id="ing-pick-search" placeholder="Search…" oninput="renderIngredientPicker()" style="flex:1;min-width:140px;margin:0;">' +
+    '<label style="display:flex;gap:6px;align-items:center;font-size:12px;white-space:nowrap;"><input type="checkbox" id="ing-pick-only" onchange="renderIngredientPicker()" style="width:auto;accent-color:var(--blue);"> Ticked only</label></div>' +
+    '<div id="ing-pick-list" style="overflow-y:auto;flex:1;min-height:120px;border:1px solid var(--rule);border-radius:8px;"></div>' +
+    '<div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap;"><button class="btn btn-ghost btn-sm" onclick="ingPickAllPriced()">Tick all priced in this tab</button>' +
+    '<span id="ing-pick-count" style="font-size:12px;color:var(--ink3);"></span><span style="flex:1;"></span>' +
+    '<button class="btn btn-ghost" onclick="document.getElementById(\'ing-picker-modal\').remove()">Cancel</button><button class="btn btn-primary" onclick="saveIngredientPicker()">Save</button></div></div>';
+  document.body.appendChild(m);
+  renderIngredientPicker();
+}
+function renderIngredientPicker() {
+  var q = ((document.getElementById('ing-pick-search')||{}).value||'').toLowerCase().trim();
+  var only = !!(document.getElementById('ing-pick-only')||{}).checked;
+  var tabs = [['supply','Supplies'],['green','Green coffees'],['coffee','Roasted coffees']];
+  document.getElementById('ing-pick-tabs').innerHTML = tabs.map(function(t) {
+    var n = Object.keys(ingPick.sel).filter(function(k){ return k.split(':')[0]===t[0]; }).length;
+    return '<button class="btn btn-ghost btn-sm supplies-view-btn'+(ingPick.type===t[0]?' active':'')+'" onclick="ingPick.type=\''+t[0]+'\';renderIngredientPicker()">'+t[1]+' <span style="opacity:0.7;">'+n+'</span></button>';
+  }).join('');
+  var rows = ingPickRows(ingPick.type).filter(function(r){ return (!q || r.name.toLowerCase().indexOf(q) > -1) && (!only || ingPick.sel[r.key]); });
+  document.getElementById('ing-pick-list').innerHTML = rows.length ? rows.map(function(r) {
+    var locked = !!ingPick.used[r.key];
+    return '<label style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--rule);cursor:'+(locked?'default':'pointer')+';text-transform:none;letter-spacing:0;font-size:14px;font-weight:400;color:var(--ink);">' +
+      '<input type="checkbox" '+(ingPick.sel[r.key]?'checked ':'')+(locked?'disabled ':'')+'onchange="toggleIngPick('+escHtml(JSON.stringify(r.key))+',this.checked)" style="width:18px;height:18px;accent-color:var(--blue);flex-shrink:0;">' +
+      '<span style="flex:1;min-width:0;"><span style="font-weight:600;">'+escHtml(r.name)+'</span>'+(r.meta?' <span style="font-size:12px;color:var(--ink3);">'+escHtml(r.meta)+'</span>':'')+'</span>' +
+      (locked ? '<span class="badge badge-blue">in a recipe</span>' : '') +
+      '<span class="badge '+(r.priced?'badge-green':'badge-gray')+'">'+(r.priced?'priced':'no price')+'</span></label>';
+  }).join('') : '<div class="empty" style="padding:24px;">Nothing here.</div>';
+  document.getElementById('ing-pick-count').textContent = Object.keys(ingPick.sel).length + ' ticked';
+}
+function toggleIngPick(key, on) {
+  if (on) ingPick.sel[key] = true; else delete ingPick.sel[key];
+  var c = document.getElementById('ing-pick-count'); if (c) c.textContent = Object.keys(ingPick.sel).length + ' ticked';
+  var only = (document.getElementById('ing-pick-only')||{}).checked;
+  if (only && !on) renderIngredientPicker();
+  else { var tabsEl = document.getElementById('ing-pick-tabs'); if (tabsEl) { var keep = document.getElementById('ing-pick-list').scrollTop; renderIngredientPicker(); document.getElementById('ing-pick-list').scrollTop = keep; } }
+}
+function ingPickAllPriced() {
+  ingPickRows(ingPick.type).forEach(function(r){ if (r.priced) ingPick.sel[r.key] = true; });
+  renderIngredientPicker();
+}
+async function saveIngredientPicker() {
+  var add = Object.keys(ingPick.sel).filter(function(k){ return !costState.ingSet[k]; });
+  var remove = Object.keys(costState.ingSet).filter(function(k){ return !ingPick.sel[k]; });
+  try {
+    if (add.length) await dbFetch('cost_ingredients?on_conflict=ref_key', {method:'POST', body:add.map(function(k){ return {ref_key:k}; }), prefer:'resolution=ignore-duplicates,return=minimal'});
+    for (var i = 0; i < remove.length; i++) await dbFetch('cost_ingredients?ref_key=eq.'+remove[i], {method:'DELETE', prefer:'return=minimal'});
+    add.forEach(function(k){ costState.ingSet[k] = true; }); remove.forEach(function(k){ delete costState.ingSet[k]; });
+    costState.ingOK = true;
+    var m = document.getElementById('ing-picker-modal'); if (m) m.remove();
+    toast('Ingredient list saved'+(add.length||remove.length ? ' · '+add.length+' added'+(remove.length?', '+remove.length+' removed':'') : ''),'success');
+    if (ingPick.onDone) ingPick.onDone(); else if (costState.view==='ingredients') renderIngredientsView();
+  } catch(e) { toast('Error saving: '+e.message+' — has the SQL been run?','error'); }
 }
 
 // ── Labor view ──
@@ -4580,10 +4798,10 @@ function renderCostItemsView(kind) {
       var tail = isMenu
         ? '<td class="num" style="font-family:\'DM Mono\',monospace;">'+(cost!=null&&price>0?fmtMoney(price-cost):'—')+'</td><td class="num" style="font-family:\'DM Mono\',monospace;">'+(cost!=null&&price>0?Math.round(cost/price*1000)/10+'%':'—')+'</td>'
         : '<td class="num" style="font-family:\'DM Mono\',monospace;">'+(cost!=null&&parseFloat(i.yield_qty)>0?fmtMoney(cost/parseFloat(i.yield_qty))+' / '+escHtml(i.yield_unit||'each'):'—')+'</td>';
-      return '<tr><td style="font-weight:600;">'+escHtml(i.name)+'</td><td style="font-size:12px;color:var(--ink3);">'+escHtml(i.category||'-')+'</td>' +
+      return '<tr><td style="font-weight:600;"><a href="#" onclick="showRecipeCard(\''+i.id+'\');return false;" style="color:var(--ink);text-decoration:none;border-bottom:1px dashed var(--ink3);">'+escHtml(i.name)+'</a>'+((i.instructions||'').trim()?' <span title="Has a preparation guide">📖</span>':'')+'</td><td style="font-size:12px;color:var(--ink3);">'+escHtml(i.category||'-')+'</td>' +
         (isMenu ? '<td class="num" style="font-family:\'DM Mono\',monospace;">'+(price>0?fmtMoney(price):'—')+'</td>' : '<td class="num" style="font-family:\'DM Mono\',monospace;">'+(i.yield_qty!=null?escHtml(String(i.yield_qty))+' '+escHtml(i.yield_unit||''):'—')+'</td>') +
         '<td class="num" style="font-family:\'DM Mono\',monospace;font-weight:700;">'+fmtMoney(cost)+warn+'</td>' + tail +
-        '<td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="showCostItemModal(\''+i.id+'\')">Edit</button></td></tr>';
+        '<td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" onclick="showRecipeCard(\''+i.id+'\')">Recipe</button> <button class="btn btn-ghost btn-sm" onclick="showCostItemModal(\''+i.id+'\')">Edit</button></td></tr>';
     }).join('') : '<tr><td colspan="7" class="empty">Nothing here yet — use the button above.</td></tr>') +
     '</tbody></table></div></div>';
   applyStackLabels();
@@ -4609,6 +4827,8 @@ function showCostItemModal(id, kind) {
     '<div id="ci-lines"></div>' +
     '<div style="margin:8px 0 12px;"><button class="btn btn-ghost btn-sm" onclick="addCostLine()">+ Add line</button></div>' +
     '<div id="ci-totals" style="font-family:\'DM Mono\',monospace;font-size:14px;padding:10px 12px;background:var(--paper2);border-radius:8px;margin-bottom:14px;"></div>' +
+    '<div class="form-group" style="margin-bottom:14px;"><label>Preparation guide <span style="font-weight:400;color:var(--ink3);">(optional — steps, tips, storage)</span></label>' +
+      '<textarea id="ci-instr" rows="6" placeholder="1. Soften the cream cheese…&#10;2. Fold in the scallions…" style="width:100%;font-size:14px;line-height:1.55;">'+escHtml(item.instructions||'')+'</textarea></div>' +
     '<div style="display:flex;gap:10px;"><button class="btn btn-primary" style="flex:1;" onclick="saveCostItem()">Save</button>' +
     (item.id ? '<button class="btn btn-ghost" style="color:#c0392b;" onclick="removeCostItem(\''+item.id+'\')">Remove</button>' : '') +
     '<button class="btn btn-ghost" onclick="closeStandingMiniModal()">Cancel</button></div>', 760);
@@ -4624,8 +4844,9 @@ function ingredientSelectHtml(selectedKey) {
   ['Supplies','Green coffees','Roasted coffees','Prepared items','Labor'].forEach(function(g) {
     if (!groups[g]) return;
     html += '<optgroup label="'+g+'">' + groups[g].sort(function(a,b){ return a.label.localeCompare(b.label); }).map(function(o){
-      return '<option value="'+escHtml(o.key)+'"'+(o.key===selectedKey?' selected':'')+'>'+escHtml(o.label)+'</option>'; }).join('') + '</optgroup>';
+      return '<option value="'+escHtml(o.key)+'"'+(o.key===selectedKey?' selected':'')+'>'+escHtml(o.label)+(o.cost==null && o.group!=='Prepared items' ? ' — no price yet' : '')+'</option>'; }).join('') + '</optgroup>';
   });
+  html += '<option value="__add__">＋ Add from master list…</option>';
   return html;
 }
 function addCostLine(l) {
@@ -4649,7 +4870,18 @@ function setCostUnits(n, preferred) {
   sel.innerHTML = units.map(function(u){ return '<option value="'+escHtml(u)+'">'+escHtml(u)+'</option>'; }).join('');
   sel.value = (preferred && units.indexOf(preferred) > -1) ? preferred : (ing.family==='time' ? 'min' : defaultUnitFor(ing.family, ing.base));
 }
-function onCostIngredientChange(n) { setCostUnits(n); refreshCostTotals(); }
+function onCostIngredientChange(n) {
+  var sel = document.getElementById('cl-ing-'+n);
+  if (sel.value === '__add__') { sel.value = ''; showIngredientPicker(refreshLineSelects); return; }
+  setCostUnits(n); refreshCostTotals();
+}
+// after the master-list picker saves, rebuild every ingredient dropdown in the open recipe without losing choices
+function refreshLineSelects() {
+  document.querySelectorAll('#ci-lines .ci-line').forEach(function(row) {
+    var n = row.id.replace('cl-',''), sel = document.getElementById('cl-ing-'+n), cur = sel.value;
+    sel.innerHTML = ingredientSelectHtml(cur); sel.value = cur;
+  });
+}
 function currentCostLines() {
   var out = [];
   document.querySelectorAll('#ci-lines .ci-line').forEach(function(row) {
@@ -4695,6 +4927,9 @@ async function saveCostItem() {
     if (!(yq > 0) || !yu) { toast('Say how much one batch makes and what it\'s counted in','warn'); return; }
     body.yield_qty = yq; body.yield_unit = yu;
   }
+  var instr = (document.getElementById('ci-instr')||{value:''}).value.trim();
+  var prior = costEdit.id ? costState.items.find(function(x){ return x.id===costEdit.id; }) : null;
+  if (instr || (prior && 'instructions' in prior)) body.instructions = instr || null; // only touch the column when there's something to save (or it already exists)
   var lines = currentCostLines().filter(function(l){ return parseFloat(l.qty) >= 0 && l.qty !== ''; });
   if (!lines.length) { toast('Add at least one ingredient with an amount','warn'); return; }
   if (costEdit.id) {
@@ -4847,11 +5082,11 @@ async function saveSupplyCost(id) {
     if (supplyCosts[id]) await dbFetch('supply_costs?item_id=eq.'+id, {method:'PATCH', body:body, prefer:'return=minimal'});
     else await dbFetch('supply_costs', {method:'POST', body:body, prefer:'return=minimal'});
     supplyCosts[id] = body;
-    closeStandingMiniModal(); toast('Cost saved','success'); renderSupplyCatalog();
+    closeStandingMiniModal(); toast('Cost saved','success'); renderSupplyCatalog(); refreshCostsIfOpen();
   } catch(e) { toast('Error saving: '+e.message,'error'); }
 }
 async function clearSupplyCost(id) {
-  try { await dbFetch('supply_costs?item_id=eq.'+id, {method:'DELETE', prefer:'return=minimal'}); delete supplyCosts[id]; closeStandingMiniModal(); toast('Cost cleared','success'); renderSupplyCatalog(); }
+  try { await dbFetch('supply_costs?item_id=eq.'+id, {method:'DELETE', prefer:'return=minimal'}); delete supplyCosts[id]; closeStandingMiniModal(); toast('Cost cleared','success'); renderSupplyCatalog(); refreshCostsIfOpen(); }
   catch(e) { toast('Error: '+e.message,'error'); }
 }
 
